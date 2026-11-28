@@ -1735,27 +1735,27 @@ export default function FlockLedgerApp({
                       <label>Culled<input name="culled" type="number" min="0" step="1" defaultValue={existingDailyRecord?.culled ?? 0} /></label>
                     </div>
                   </section>
-                  <section className="daily-form-section">
+                  <section className="daily-form-section feed-section">
                     <div className="form-section-heading"><span>03</span><div><h3>Feed and water</h3><p>Feed consumed = given − left over.</p></div></div>
                     <div className="form-grid form-grid-three">
-                      <label>Feed given <span className="field-note">kg</span><input name="feedGivenKg" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.feed_given_kg ?? 0} /></label>
-                      <label>Feed left over after feeding <span className="field-note">kg</span><input name="feedLeftKg" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.feed_left_kg ?? 0} /></label>
-                      <label>Water <span className="field-note">litres</span><input name="waterLiters" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.water_liters ?? 0} /></label>
+                      <label><span className="daily-form-label">Feed given <span className="field-note">kg</span></span><input name="feedGivenKg" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.feed_given_kg ?? 0} /></label>
+                      <label><span className="daily-form-label">Feed left over <span className="field-note">kg</span></span><input name="feedLeftKg" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.feed_left_kg ?? 0} /></label>
+                      <label><span className="daily-form-label">Water <span className="field-note">litres</span></span><input name="waterLiters" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.water_liters ?? 0} /></label>
                     </div>
                   </section>
                   <section className="daily-form-section">
                     <div className="form-section-heading"><span>04</span><div><h3>House conditions</h3><p>Temperature and litter.</p></div></div>
                     <div className="form-grid">
-                      <label>Min. temperature <span className="field-note">°C</span><input name="tempMinC" type="number" min="-20" max="80" step="0.1" defaultValue={existingDailyRecord?.temp_min_c ?? ""} /></label>
-                      <label>Max. temperature <span className="field-note">°C</span><input name="tempMaxC" type="number" min="-20" max="80" step="0.1" defaultValue={existingDailyRecord?.temp_max_c ?? ""} /></label>
+                      <label><span className="daily-form-label">Min. temperature <span className="field-note">°C</span></span><input name="tempMinC" type="number" min="-20" max="80" step="0.1" defaultValue={existingDailyRecord?.temp_min_c ?? ""} /></label>
+                      <label><span className="daily-form-label">Max. temperature <span className="field-note">°C</span></span><input name="tempMaxC" type="number" min="-20" max="80" step="0.1" defaultValue={existingDailyRecord?.temp_max_c ?? ""} /></label>
                       <label className="field-span">Litter condition<input name="litter" maxLength={128} placeholder="e.g. Dry, slightly damp" defaultValue={existingDailyRecord?.litter ?? ""} /></label>
                     </div>
                   </section>
                   <section className="daily-form-section notes-section">
                     <div className="form-section-heading"><span>05</span><div><h3>Notes</h3><p>Optional observations.</p></div></div>
                     <div className="form-grid">
-                      <label>Recorded by <span className="field-note">initials</span><input name="initials" maxLength={16} placeholder="Optional" defaultValue={existingDailyRecord?.initials ?? ""} /></label>
-                      <label className="field-span">Observations<input name="remarks" maxLength={2000} placeholder="Anything to note about today?" defaultValue={existingDailyRecord?.remarks ?? ""} /></label>
+                      <label><span className="daily-form-label">Recorded by <span className="field-note">initials</span></span><input name="initials" maxLength={16} placeholder="Optional" defaultValue={existingDailyRecord?.initials ?? ""} /></label>
+                      <label className="field-span">Observations<textarea name="remarks" rows={3} maxLength={2000} placeholder="Anything to note about today?" defaultValue={existingDailyRecord?.remarks ?? ""}></textarea></label>
                     </div>
                   </section>
                   </div>

@@ -2710,6 +2710,41 @@ main.app-shell .page-content .revenue-workspace .revenue-summary-grid-single .me
   .batch-detail-status-block { grid-template-columns: auto 1fr; align-items: center; }
 }
 
+/* Daily activity entry: clear steps, room for measurements, and an easy mobile flow. */
+.daily-dialog-card { width: min(100%, 980px); }
+.daily-dialog-card .dialog-heading { margin-bottom: 15px; padding-bottom: 15px; }
+.daily-dialog-card .dialog-heading h2 { color: #183b2c; font-size: 24px; letter-spacing: -.7px; }
+.daily-dialog-card .dialog-description { margin-top: 5px; color: #718076; font-size: 12px; }
+.daily-form-layout { gap: 13px; }
+.daily-form-section { padding: 16px; border-color: #e2eae2; border-radius: 13px; background: #fff; box-shadow: 0 2px 8px rgb(25 55 35 / 3%); transition: border-color .15s, box-shadow .15s; }
+.daily-form-section:focus-within { border-color: #b8d2be; box-shadow: 0 0 0 3px rgb(31 107 77 / 6%); }
+.daily-form-section.flock-section, .daily-form-section.feed-section { grid-column: 1 / -1; }
+.form-section-heading { align-items: center; gap: 10px; margin-bottom: 14px; }
+.form-section-heading > span { width: 28px; height: 28px; border-radius: 9px; background: #eaf4ec; color: #226646; font-size: 10px; }
+.form-section-heading h3 { color: #294b37; font-size: 12px; }
+.form-section-heading p { color: #829087; font-size: 10px; }
+.daily-form-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.daily-record-form .field-note { padding: 3px 7px; border-radius: 99px; background: #f0f5f0; color: #687a6d; font-size: 9px; font-weight: 650; white-space: nowrap; }
+.daily-record-form input, .daily-record-form select { min-height: 46px; border-radius: 10px; font-size: 13px; }
+.daily-record-form textarea { width: 100%; min-height: 88px; padding: 11px 12px; border: 1px solid #cfd9d0; border-radius: 10px; background: #fff; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.5; resize: vertical; }
+.daily-record-form textarea::placeholder { color: #a3aaa4; }
+.daily-record-form .dialog-actions { padding-top: 12px; }
+.daily-record-form .dialog-actions .button { min-height: 43px; }
+.daily-record-form .dialog-actions .button-primary { min-width: 170px; }
+@media (max-width: 720px) {
+  .daily-dialog-card .dialog-heading h2 { font-size: 21px; }
+  .daily-form-layout { gap: 10px; }
+  .daily-form-section.flock-section, .daily-form-section.feed-section { grid-column: auto; }
+  .daily-form-section { padding: 13px; }
+  .daily-record-form .dialog-actions .button-primary { min-width: 0; }
+}
+@media (max-width: 480px) {
+  .daily-form-layout { gap: 9px; }
+  .daily-form-section { padding: 12px; border-radius: 11px; }
+  .daily-record-form .dialog-actions { gap: 8px; }
+  .daily-record-form .dialog-actions .button { flex: 1 1 calc(50% - 8px); }
+}
+
 /* Keep large owner currency values on one line inside the compact KPI row. */
 .dash-kpi-card { overflow: hidden; }
 .dash-kpi-value { max-width: 100%; white-space: nowrap; overflow-wrap: normal; font-size: clamp(14px, 1.35vw, 19px); letter-spacing: -.035em; }
