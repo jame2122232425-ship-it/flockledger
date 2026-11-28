@@ -1714,7 +1714,7 @@ export default function FlockLedgerApp({
                       <label>Date<input name="recordDate" type="date" required value={dailyRecordDate} onChange={(event) => { setDialogError(""); setDailyRecordDate(event.target.value); }} /></label>
                     </div>
                   </section>
-                  <section className="daily-form-section">
+                  <section className="daily-form-section flock-count-section">
                     <div className="form-section-heading"><span>02</span><div><h3>Flock count</h3><p>Losses recorded for this day.</p></div></div>
                     <div className="form-grid">
                       <label>Deaths<input name="dead" type="number" min="0" step="1" defaultValue={existingDailyRecord?.dead ?? 0} /></label>

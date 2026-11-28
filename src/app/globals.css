@@ -362,6 +362,7 @@ tbody tr:hover { background: #fcfdfb; }
 .daily-form-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 12px; }
 .daily-form-section { min-width: 0; padding: 14px; border: 1px solid #e9eee7; border-radius: 10px; background: #fbfcfa; }
 .daily-form-section.flock-section { grid-column: 1 / -1; }
+.daily-form-section.flock-count-section { grid-column: 1 / -1; }
 .form-section-heading { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 12px; }
 .form-section-heading > span { display: grid; width: 24px; height: 24px; flex: 0 0 auto; place-items: center; color: #547a5b; border-radius: 7px; background: #edf4eb; font-size: 9px; font-weight: 750; }
 .form-section-heading h3 { margin: 1px 0 0; color: #455149; font-size: 11px; font-weight: 700; }
@@ -2720,6 +2721,7 @@ main.app-shell .page-content .revenue-workspace .revenue-summary-grid-single .me
 .daily-form-section { padding: 16px; border-color: #e2eae2; border-radius: 13px; background: #fff; box-shadow: 0 2px 8px rgb(25 55 35 / 3%); transition: border-color .15s, box-shadow .15s; }
 .daily-form-section:focus-within { border-color: #b8d2be; box-shadow: 0 0 0 3px rgb(31 107 77 / 6%); }
 .daily-form-section.flock-section, .daily-form-section.feed-section { grid-column: 1 / -1; }
+.daily-form-section.flock-count-section { grid-column: 1 / -1; }
 .form-section-heading { align-items: center; gap: 10px; margin-bottom: 14px; }
 .form-section-heading > span { width: 28px; height: 28px; border-radius: 9px; background: #eaf4ec; color: #226646; font-size: 10px; }
 .form-section-heading h3 { color: #294b37; font-size: 12px; }
@@ -2736,6 +2738,7 @@ main.app-shell .page-content .revenue-workspace .revenue-summary-grid-single .me
   .daily-dialog-card .dialog-heading h2 { font-size: 21px; }
   .daily-form-layout { gap: 10px; }
   .daily-form-section.flock-section, .daily-form-section.feed-section { grid-column: auto; }
+  .daily-form-section.flock-count-section { grid-column: auto; }
   .daily-form-section { padding: 13px; }
   .daily-record-form .dialog-actions .button-primary { min-width: 0; }
 }
