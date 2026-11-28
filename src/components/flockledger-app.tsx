@@ -24,6 +24,8 @@ import { RoleDashboard } from "@/components/dashboards/role-dashboard";
 import { RequestError, request } from "@/lib/client/request";
 import { shortDate, todayInNairobi } from "@/lib/format";
 import { getWorkspaceRedirectHref } from "@/lib/workspace-navigation";
+import { useNotifications, type FarmNotification } from "@/lib/notifications/use-notifications";
+import { NotificationsPage } from "@/components/notifications-page";
 import type { PageMetadata } from "@/lib/api/pagination";
 import type {
   DailyRecord,
@@ -128,7 +130,7 @@ function subscribeToTabChanges(onChange: () => void) {
 function getTabFromLocation(): Tab {
   const tab = new URLSearchParams(window.location.search).get("tab");
   return tab === "batches" || tab === "daily" || tab === "health" || tab === "inventory"
-    || tab === "revenue" || tab === "audit" || tab === "platform" || tab === "assignments"
+    || tab === "revenue" || tab === "audit" || tab === "platform" || tab === "assignments" || tab === "notifications"
     ? tab
     : "overview";
 }
@@ -444,6 +446,7 @@ export default function FlockLedgerApp({
   const dailyRecordLookupFailed = dailyRecordLookup?.key === dailyRecordLookupKey
     && Boolean(dailyRecordLookup.error);
   const farmIsActive = activeFarm?.lifecycle_status === "active";
+  const notifications = useNotifications(farmId, authenticated === true && Boolean(activeFarm));
   const isFarmOwner = activeFarm?.role === "owner";
   const farmPermissions = farmPermissionState?.farmId === farmId ? farmPermissionState.permissions : [];
   const hasPermission = (permission: string) => isFarmOwner || farmPermissions.includes(permission);
@@ -484,6 +487,7 @@ export default function FlockLedgerApp({
     ...(canViewInventory ? [{ id: "inventory" as const, label: workspaceRole === "inventory_officer" ? "Stock control" : "Inventory", icon: "feed" as const }] : []),
     ...(canViewSales ? [{ id: "revenue" as const, label: workspaceRole === "accountant" ? "Revenue & receipts" : workspaceRole === "manager" ? "Sales activity" : "Revenue & cash", icon: "sales" as const }] : []),
     ...(canViewAudit ? [{ id: "audit" as const, label: workspaceRole === "accountant" ? "Financial audit" : "Audit history", icon: "sales" as const }] : []),
+    { id: "notifications", label: "Notifications", icon: "notification" },
     ...(isPlatformAdmin ? [{ id: "platform" as const, label: "Platform administration", icon: "billing" as const }] : []),
   ];
   const mobileTabOrder: AppTab[] = workspaceRole === "attendant"
@@ -1200,6 +1204,13 @@ export default function FlockLedgerApp({
 
   const selectedTabTitle = tab === "assignments" ? "Batch assignments" : workspaceNavItems.find((item) => item.id === tab)?.label ?? "Overview";
 
+  function openNotification(notification: FarmNotification) {
+    if (!notification.read_at) void notifications.markRead(notification.id);
+    const targetTab = new URL(notification.href, window.location.origin).searchParams.get("tab");
+    const allowedTabs: AppTab[] = ["overview", "batches", "daily", "health", "inventory", "revenue", "audit", "notifications"];
+    navigateToTab(targetTab && allowedTabs.includes(targetTab as AppTab) ? targetTab as AppTab : "notifications");
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar">
@@ -1233,6 +1244,7 @@ export default function FlockLedgerApp({
               <span className="nav-icon"><Icon name={icon} /></span>
               <span className="nav-label">{label}</span>
               {id === "batches" && runningBatches.length > 0 && <span className="nav-count" aria-label={`${runningBatches.length} active batches`}>{runningBatches.length}</span>}
+              {id === "notifications" && notifications.unreadCount > 0 && <span className="nav-count notification-nav-count" aria-label={`${notifications.unreadCount} unread notifications`}>{notifications.unreadCount > 99 ? "99+" : notifications.unreadCount}</span>}
             </button>
           ))}
           {canViewTeam && (
@@ -1281,6 +1293,10 @@ export default function FlockLedgerApp({
           <div className="breadcrumb"><span>Workspace</span><span className="crumb-separator">/</span><strong>{selectedTabTitle}</strong></div>
           <div className="topbar-actions">
             <span className="date-chip"><span className="status-dot" />{shortDate(todayInNairobi())}</span>
+            <button className="notification-bell" type="button" aria-label={`Notifications${notifications.unreadCount ? `, ${notifications.unreadCount} unread` : ""}`} title="Notifications" onClick={() => navigateToTab("notifications")}>
+              <Icon name="notification" />
+              {notifications.unreadCount > 0 && <span>{notifications.unreadCount > 99 ? "99+" : notifications.unreadCount}</span>}
+            </button>
             <div className="topbar-farm-picker">
               {farms.length > 0 ? (
                 <FarmPicker farms={farms} selectedFarmId={farmId} onSelect={handleFarmSelection} onAddFarm={() => openDialog("farm")} />
@@ -1299,6 +1315,7 @@ export default function FlockLedgerApp({
               canViewTeam={canViewTeam}
               busy={busy}
               extraLinks={[
+                { label: `Notifications${notifications.unreadCount > 0 ? ` (${notifications.unreadCount})` : ""}`, onClick: () => navigateToTab("notifications") },
                 ...(canViewHealth ? [{ label: "Health incidents", onClick: () => navigateToTab("health") }] : []),
                 ...(canViewInventory ? [{ label: "Inventory", onClick: () => navigateToTab("inventory") }] : []),
                 ...(canViewAudit && activeFarm ? [{ label: "Audit history", onClick: () => navigateToTab("audit") }] : []),
@@ -1334,6 +1351,17 @@ export default function FlockLedgerApp({
             </section>
           ) : !activeFarm ? (
             <div className="loading-card">Loading selected farm…</div>
+          ) : tab === "notifications" ? (
+            <NotificationsPage
+              items={notifications.items}
+              unreadCount={notifications.unreadCount}
+              loading={notifications.loading}
+              error={notifications.error}
+              onRefresh={notifications.refresh}
+              onMarkRead={notifications.markRead}
+              onMarkAllRead={notifications.markAllRead}
+              onOpen={openNotification}
+            />
           ) : tab === "platform" ? (
             isPlatformAdmin
               ? <PlatformAdministratorDashboard />
@@ -1595,7 +1623,7 @@ export default function FlockLedgerApp({
                 {isFarmOwner && (
                   <section className="team-section team-assignment-entry">
                     <div className="team-section-heading"><h3>Attendant batch access</h3></div>
-                    <p className="dialog-description">Choose active batches for each attendant on a dedicated assignment page. Each attendant's access is saved separately.</p>
+                    <p className="dialog-description">Choose active batches for each attendant on a dedicated assignment page. Each attendant&apos;s access is saved separately.</p>
                     {!farmIsActive ? (
                       <p className="team-empty">Batch assignments can be changed while the farm is active.</p>
                     ) : (
