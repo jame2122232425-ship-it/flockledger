@@ -2751,6 +2751,7 @@ main.app-shell .page-content .revenue-workspace .revenue-summary-grid-single .me
 .team-dialog-card .dialog-heading h2 { color: #183b2c; font-size: 23px; }
 .team-dialog-card .dialog-description { color: #718076; font-size: 11px; }
 .team-dialog { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 5px 8px 0; gap: 14px; }
+.team-dialog > * { flex-shrink: 0; }
 .team-overview-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .team-overview-strip article { display: flex; min-height: 66px; align-items: center; gap: 11px; padding: 12px 15px; border: 1px solid #e3eae3; border-radius: 12px; background: linear-gradient(120deg, #fff, #f7faf7); }
 .team-overview-strip strong { color: #1f6847; font-size: 22px; line-height: 1; font-variant-numeric: tabular-nums; }
