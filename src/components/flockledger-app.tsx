@@ -55,6 +55,10 @@ const InventoryPage = dynamic(
   () => import("@/components/inventory-page").then((module) => module.InventoryPage),
   { loading: () => <div className="empty-inline">Loading inventory…</div> },
 );
+const BatchAssignmentsPage = dynamic(
+  () => import("@/components/batch-assignments-page").then((module) => module.BatchAssignmentsPage),
+  { loading: () => <div className="empty-inline">Loading batch assignments...</div> },
+);
 type Farm = {
   id: string;
   name: string;
@@ -80,18 +84,6 @@ type PermissionDelegation = {
   user_id: string;
   permission_key: string;
   revoked_at: string | null;
-};
-
-type BatchAssignment = {
-  user_id: string;
-  batch_id: string;
-  assigned_by: string;
-  assigned_at: string;
-};
-
-type AssignableBatch = {
-  id: string;
-  batch_code: string;
 };
 
 function renderRoleDashboard(role: string, props: RoleViewProps) {
@@ -136,7 +128,7 @@ function subscribeToTabChanges(onChange: () => void) {
 function getTabFromLocation(): Tab {
   const tab = new URLSearchParams(window.location.search).get("tab");
   return tab === "batches" || tab === "daily" || tab === "health" || tab === "inventory"
-    || tab === "revenue" || tab === "audit" || tab === "platform"
+    || tab === "revenue" || tab === "audit" || tab === "platform" || tab === "assignments"
     ? tab
     : "overview";
 }
@@ -299,8 +291,6 @@ export default function FlockLedgerApp({
   const [farmError, setFarmError] = useState("");
   const [teamMembers, setTeamMembers] = useState<Array<{ user_id: string; role: string; created_at: string; profiles?: { full_name: string | null } | null }>>([]);
   const [teamInvitations, setTeamInvitations] = useState<Array<{ id: string; email: string; role: string; status: string }>>([]);
-  const [assignableBatches, setAssignableBatches] = useState<AssignableBatch[]>([]);
-  const [batchAssignments, setBatchAssignments] = useState<Record<string, string[]>>({});
   const [permissionDelegations, setPermissionDelegations] = useState<PermissionDelegation[]>([]);
   const [delegationManagerId, setDelegationManagerId] = useState("");
   const [delegationPermissions, setDelegationPermissions] = useState<string[]>([]);
@@ -859,20 +849,6 @@ export default function FlockLedgerApp({
       setTeamMembers(membersResult);
       setTeamInvitations(invitationsResult);
       if (isFarmOwner) {
-        if (farmIsActive) {
-          const { data: assignmentData } = await request<{
-            data: { assignments: BatchAssignment[]; batches: AssignableBatch[] };
-          }>(`/api/farms/${encodeURIComponent(activeFarm.id)}/batch-assignments`);
-          setAssignableBatches(assignmentData.batches);
-          setBatchAssignments(Object.fromEntries(
-            assignmentData.assignments.reduce<Map<string, string[]>>((grouped, assignment) => {
-              const current = grouped.get(assignment.user_id) ?? [];
-              current.push(assignment.batch_id);
-              grouped.set(assignment.user_id, current);
-              return grouped;
-            }, new Map()),
-          ));
-        }
         const { data: delegationData } = await request<{ data: PermissionDelegation[] }>(
           `/api/farms/${encodeURIComponent(activeFarm.id)}/permission-delegations`,
         );
@@ -887,24 +863,6 @@ export default function FlockLedgerApp({
     } catch (error) {
       setTeamError(error instanceof Error ? error.message : "Could not load team details.");
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSaveBatchAssignments(userId: string) {
-    if (!activeFarm || !isFarmOwner || !farmIsActive) return;
-    setTeamError("");
-    setTeamNotice("");
-    setBusy(true);
-    try {
-      await request(`/api/farms/${encodeURIComponent(activeFarm.id)}/batch-assignments`, {
-        method: "PUT",
-        body: JSON.stringify({ userId, batchIds: batchAssignments[userId] ?? [] }),
-      });
-      setTeamNotice("Batch assignments updated.");
-      await loadTeam();
-    } catch (error) {
-      setTeamError(error instanceof Error ? error.message : "Could not update batch assignments.");
       setBusy(false);
     }
   }
@@ -1240,7 +1198,7 @@ export default function FlockLedgerApp({
     );
   }
 
-  const selectedTabTitle = workspaceNavItems.find((item) => item.id === tab)?.label ?? "Overview";
+  const selectedTabTitle = tab === "assignments" ? "Batch assignments" : workspaceNavItems.find((item) => item.id === tab)?.label ?? "Overview";
 
   return (
     <main className="app-shell">
@@ -1332,7 +1290,7 @@ export default function FlockLedgerApp({
                 </button>
               )}
             </div>
-            {(tab === "daily" && canViewDailyRecords) || (tab !== "revenue" && tab !== "audit" && tab !== "platform" && tab !== "daily" && canCreateBatches) ? (
+            {(tab === "daily" && canViewDailyRecords) || (tab !== "revenue" && tab !== "audit" && tab !== "platform" && tab !== "assignments" && tab !== "daily" && canCreateBatches) ? (
               <button className="button button-primary topbar-add" type="button" disabled={!farmIsActive} onClick={() => openDialog(tab === "daily" ? "daily" : "batch")}>
                 {tab === "daily" ? "Add daily record" : "New batch"}
               </button>
@@ -1398,6 +1356,10 @@ export default function FlockLedgerApp({
               onTabChange: navigateToTab,
               onAddDaily: () => openDialog("daily"),
             })
+          ) : tab === "assignments" ? (
+            isFarmOwner
+              ? <BatchAssignmentsPage key={activeFarm.id} farmId={activeFarm.id} onBack={() => { navigateToTab("overview"); openDialog("team"); void loadTeam(); }} />
+              : <section className="welcome-card"><h1>Batch assignments are restricted</h1><p>Only a farm owner can assign batches to attendants.</p></section>
           ) : tab === "batches" ? (
             canViewBatches
               ? <BatchesPage key={farmId} farmId={farmId} initialDashboard={dashboard} loading={loadingDashboard} canCreate={canCreateBatches} canViewFinance={canViewFinance} onAdd={() => openDialog("batch")} />
@@ -1630,54 +1592,16 @@ export default function FlockLedgerApp({
                   )}
                 </section>
 
-                {isFarmOwner && teamMembers.some((member) => member.role === "attendant") && (
-                  <section className="team-section">
+                {isFarmOwner && (
+                  <section className="team-section team-assignment-entry">
                     <div className="team-section-heading"><h3>Attendant batch access</h3></div>
-                    <p className="dialog-description">Attendants can view and record production only for batches assigned by the farm owner.</p>
+                    <p className="dialog-description">Choose active batches for each attendant on a dedicated assignment page. Each attendant's access is saved separately.</p>
                     {!farmIsActive ? (
                       <p className="team-empty">Batch assignments can be changed while the farm is active.</p>
-                    ) : assignableBatches.length === 0 ? (
-                      <p className="team-empty">Create a running batch before assigning access.</p>
                     ) : (
-                      <div className="team-list">
-                        {teamMembers.filter((member) => member.role === "attendant").map((member) => (
-                          <div className="team-row team-assignment-row" key={`assignment-${member.user_id}`}>
-                            <div>
-                              <strong>{member.profiles?.full_name || `Attendant ${member.user_id.slice(0, 8)}`}</strong>
-                              <small>Select the running batches this attendant may access.</small>
-                              <div className="team-delegation-options">
-                                {assignableBatches.map((batch) => (
-                                  <label key={batch.id}>
-                                    <input
-                                      type="checkbox"
-                                      checked={(batchAssignments[member.user_id] ?? []).includes(batch.id)}
-                                      onChange={(event) => setBatchAssignments((current) => {
-                                        const selected = current[member.user_id] ?? [];
-                                        return {
-                                          ...current,
-                                          [member.user_id]: event.target.checked
-                                            ? [...selected, batch.id]
-                                            : selected.filter((batchId) => batchId !== batch.id),
-                                        };
-                                      })}
-                                      disabled={busy}
-                                    />
-                                    <span>{batch.batch_code}</span>
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
-                            <button
-                              className="button button-secondary"
-                              type="button"
-                              onClick={() => void handleSaveBatchAssignments(member.user_id)}
-                              disabled={busy}
-                            >
-                              {busy ? "Saving…" : "Save access"}
-                            </button>
-                          </div>
-                        ))}
-                      </div>
+                      <button className="button button-secondary" type="button" onClick={() => { setDialog(null); navigateToTab("assignments"); }}>
+                        Manage batch assignments
+                      </button>
                     )}
                   </section>
                 )}

@@ -2814,6 +2814,71 @@ main.app-shell .page-content .revenue-workspace .revenue-summary-grid-single .me
   .team-delegation-options { padding-inline: 12px; }
 }
 
+.assignment-page { display: grid; gap: 18px; min-width: 0; }
+.assignment-page-heading { align-items: center; margin-bottom: 0; }
+.assignment-page-heading .page-subtitle { margin-bottom: 0; }
+.assignment-scope-note { display: flex; align-items: center; gap: 10px; padding: 13px 15px; border: 1px solid #dce9df; border-radius: 11px; background: #f2f8f3; }
+.assignment-scope-note > span { display: grid; width: 22px; height: 22px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #dceee0; color: #246447; font-size: 12px; font-weight: 800; }
+.assignment-scope-note p { margin: 0; color: #496553; font-size: 11px; line-height: 1.5; }
+.assignment-workspace { display: grid; grid-template-columns: minmax(240px, .8fr) minmax(0, 1.8fr); align-items: start; gap: 14px; }
+.content-card.assignment-attendant-panel, .content-card.assignment-editor { min-width: 0; margin: 0; padding: 0; overflow: hidden; border: 1px solid #e1e9e1; border-radius: 14px; background: #fff; box-shadow: 0 4px 16px rgb(27 45 31 / 4%); }
+.assignment-panel-heading { display: flex; align-items: center; justify-content: space-between; padding: 16px; border-bottom: 1px solid #edf1ed; }
+.assignment-panel-heading .eyebrow, .assignment-editor-heading .eyebrow { margin: 0 0 5px; color: #34704c; font-size: 9px; font-weight: 750; letter-spacing: .1em; }
+.assignment-panel-heading h2, .assignment-editor-heading h2 { margin: 0; color: #294b37; font-size: 16px; }
+.assignment-panel-heading > span { display: grid; min-width: 25px; height: 25px; place-items: center; border-radius: 99px; background: #edf5ee; color: #35704e; font-size: 10px; font-weight: 750; }
+.assignment-attendant-list { display: grid; gap: 5px; padding: 9px; }
+.assignment-attendant { display: flex; width: 100%; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid transparent; border-radius: 10px; background: #fff; text-align: left; cursor: pointer; }
+.assignment-attendant:hover { background: #f8faf8; }
+.assignment-attendant.selected { border-color: #cfe2d3; background: #f0f7f1; }
+.assignment-avatar { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 10px; background: #e9f3eb; color: #34704c; font-size: 11px; font-weight: 750; }
+.assignment-attendant-copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.assignment-attendant-copy strong { overflow: hidden; color: #30483a; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.assignment-attendant-copy small { color: #829087; font-size: 9px; }
+.assignment-attendant-arrow { color: #819186; font-size: 20px; line-height: 1; }
+.assignment-editor-heading { display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 18px 20px; border-bottom: 1px solid #edf1ed; }
+.assignment-editor-heading p:last-child { margin: 5px 0 0; color: #829087; font-size: 10px; }
+.assignment-selection-count { padding: 7px 10px; border-radius: 99px; background: #edf5ee; color: #35704e; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.assignment-batch-list { display: grid; gap: 8px; padding: 14px; }
+.assignment-batch-option { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 12px; border: 1px solid #e7ece7; border-radius: 11px; background: #fff; cursor: pointer; transition: border-color .15s, background .15s; }
+.assignment-batch-option:hover { border-color: #bdd4c2; background: #fbfdfb; }
+.assignment-batch-option.selected { border-color: #afd0b7; background: #f2f8f3; }
+.assignment-batch-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.assignment-batch-option input:focus-visible + .assignment-batch-mark { outline: 3px solid #9fc9ad; outline-offset: 2px; }
+.assignment-batch-mark { display: grid; width: 20px; height: 20px; flex: 0 0 auto; place-items: center; border: 1px solid #c9d4ca; border-radius: 6px; background: #fff; color: #fff; font-size: 12px; }
+.assignment-batch-option.selected .assignment-batch-mark { border-color: #28704b; background: #28704b; }
+.assignment-batch-copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.assignment-batch-copy strong { color: #314b3a; font-size: 11px; }
+.assignment-batch-copy small { color: #879289; font-size: 9px; }
+.assignment-batch-state { color: #89938b; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.assignment-batch-state.assigned { color: #34704c; }
+.assignment-no-batches { display: grid; gap: 5px; margin: 14px; padding: 24px; border: 1px dashed #dce5dc; border-radius: 11px; background: #fafcfa; text-align: center; }
+.assignment-no-batches strong { color: #405848; font-size: 12px; }
+.assignment-no-batches span { color: #849087; font-size: 10px; }
+.assignment-editor-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-top: 1px solid #edf1ed; background: #fbfcfb; }
+.assignment-editor-footer > span { color: #77847a; font-size: 10px; }
+.assignment-editor-footer .button { min-height: 39px; }
+.assignment-loading { min-height: 180px; }
+.content-card.assignment-empty { display: grid; justify-items: center; gap: 8px; padding: 35px 20px; text-align: center; }
+.assignment-empty h2 { margin: 0; color: #294b37; font-size: 17px; }
+.assignment-empty p { max-width: 380px; margin: 0 0 8px; color: #77847a; font-size: 11px; line-height: 1.6; }
+.team-assignment-entry > .button { margin: 0 15px 15px; }
+@media (max-width: 760px) {
+  .assignment-workspace { grid-template-columns: minmax(0, 1fr); }
+  .assignment-attendant-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .assignment-page { gap: 13px; }
+  .assignment-page-heading { align-items: flex-start; }
+  .assignment-page-heading .button { flex: 0 0 auto; }
+  .assignment-attendant-list { grid-template-columns: minmax(0, 1fr); }
+  .assignment-editor-heading { align-items: flex-start; padding: 14px; }
+  .assignment-batch-list { padding: 10px; }
+  .assignment-batch-option { gap: 8px; padding: 10px; }
+  .assignment-batch-state { font-size: 8px; }
+  .assignment-editor-footer { align-items: stretch; flex-direction: column; padding: 12px; }
+  .assignment-editor-footer .button { width: 100%; }
+}
+
 /* Keep large owner currency values on one line inside the compact KPI row. */
 .dash-kpi-card { overflow: hidden; }
 .dash-kpi-value { max-width: 100%; white-space: nowrap; overflow-wrap: normal; font-size: clamp(14px, 1.35vw, 19px); letter-spacing: -.035em; }

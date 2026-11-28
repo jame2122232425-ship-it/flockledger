@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError, isUuid } from "@/lib/api";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   paginationMetadata,
@@ -35,8 +36,29 @@ export async function GET(request: NextRequest, context: RouteContext) {
       console.error("Failed to load farm members:", error.code);
       return apiError("Could not load farm members.", 500);
     }
+    const members = data ?? [];
+    let profilesById = new Map<string, string | null>();
+    if (members.length) {
+      try {
+        const admin = createSupabaseAdminClient();
+        const { data: profiles, error: profilesError } = await admin
+          .from("profiles")
+          .select("id, full_name")
+          .in("id", members.map((member) => member.user_id));
+        if (profilesError) {
+          console.error("Failed to load farm member names:", profilesError.code);
+        } else {
+          profilesById = new Map((profiles ?? []).map((profile) => [profile.id, profile.full_name]));
+        }
+      } catch {
+        // Member records remain usable with their IDs if profile lookup is unavailable.
+      }
+    }
     return NextResponse.json({
-      data,
+      data: members.map((member) => ({
+        ...member,
+        profiles: { full_name: profilesById.get(member.user_id) ?? null },
+      })),
       pagination: paginationMetadata(count ?? 0, pagination),
     });
   } catch (error) {
