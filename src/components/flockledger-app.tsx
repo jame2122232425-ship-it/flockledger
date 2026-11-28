@@ -1460,7 +1460,7 @@ export default function FlockLedgerApp({
         <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
           <section
             ref={dialogCardRef}
-            className={`dialog-card ${dialog === "daily" ? "daily-dialog-card" : ""}`}
+            className={`dialog-card ${dialog === "daily" ? "daily-dialog-card" : ""} ${dialog === "team" ? "team-dialog-card" : ""}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby="dialog-title"
@@ -1471,6 +1471,7 @@ export default function FlockLedgerApp({
                 <p className="eyebrow">{dialog === "farm" ? "CONTROLLED ONBOARDING" : dialog === "batch" ? "FLOCK MANAGEMENT" : dialog === "team" ? "OWNER CONTROLS" : "DAILY HOUSE LOG"}</p>
                 <h2 id="dialog-title">{dialog === "farm" ? "Apply for a farm" : dialog === "batch" ? "Start a new batch" : dialog === "team" ? "Manage your team" : "Record today’s activity"}</h2>
                 {dialog === "daily" && <p className="dialog-description">Choose a flock and date, then record what happened in the house.</p>}
+                {dialog === "team" && <p className="dialog-description">Invite staff, manage roles, and control what each person can access.</p>}
               </div>
               <button className="dialog-close" type="button" aria-label="Close dialog" onClick={() => setDialog(null)}>×</button>
             </div>
@@ -1478,6 +1479,11 @@ export default function FlockLedgerApp({
               <div className="team-dialog">
                 {teamNotice && <div className="notice success-notice" role="status">{teamNotice}</div>}
                 {teamError && <div className="notice error-notice" role="alert">{teamError}</div>}
+                <section className="team-overview-strip" aria-label="Team overview">
+                  <article><strong>{teamMembers.length}</strong><span>Farm members</span></article>
+                  <article><strong>{teamMembers.filter((member) => member.role === "manager").length}</strong><span>Managers</span></article>
+                  <article><strong>{pendingInvitations.length}</strong><span>Pending invitations</span></article>
+                </section>
                 {teamSetupLink && (
                   <section className="team-setup-credentials">
                     <strong>One-time staff setup</strong>
@@ -1505,6 +1511,10 @@ export default function FlockLedgerApp({
                   onSubmit={handleInviteMember}
                   onChange={() => { invitationIdempotencyKey.current = null; }}
                 >
+                  <div className="team-invite-intro">
+                    <div><p className="eyebrow">TEAM SETUP</p><h3>Invite a team member</h3><p>Create a staff account and assign the right farm role.</p></div>
+                    <span>Role-based access</span>
+                  </div>
                   <div className="team-invite-grid">
                     <label>
                       Full name
@@ -1583,14 +1593,14 @@ export default function FlockLedgerApp({
                 <section className="team-section">
                   <div className="team-section-heading"><h3>Farm members</h3><span>{teamMembers.length}</span></div>
                   {teamMembers.length === 0 ? (
-                    <p className="team-empty">No members loaded yet.</p>
+                    <p className="team-empty" role={busy ? "status" : undefined}>{busy ? "Loading farm members…" : "No team members yet. Invite your first staff member above."}</p>
                   ) : (
                     <div className="team-list">
                       {teamMembers.map((member) => (
                         <div className="team-row" key={member.user_id}>
                           <div>
-                            <strong>{member.role === "attendant" ? "Worker (Attendant)" : member.role}</strong>
-                            <small>{member.user_id.slice(0, 8)}</small>
+                            <strong>{member.profiles?.full_name || (member.role === "attendant" ? "Worker (Attendant)" : member.role.replaceAll("_", " "))}</strong>
+                            <small>{member.role === "owner" ? "Farm owner" : `Member · ${member.user_id.slice(0, 8)} · Joined ${shortDate(member.created_at.slice(0, 10))}`}</small>
                           </div>
                           {member.role === "owner" ? (
                             <span className="team-owner-badge">Owner</span>
@@ -1672,19 +1682,21 @@ export default function FlockLedgerApp({
                   </section>
                 )}
 
-                {pendingInvitations.length > 0 && (
-                  <section className="team-section">
+                <section className="team-section team-invitations-section">
                     <div className="team-section-heading"><h3>Pending invitations</h3><span>{pendingInvitations.length}</span></div>
+                    {pendingInvitations.length === 0 ? (
+                      <p className="team-empty">No invitations are currently waiting for a response.</p>
+                    ) : (
                     <div className="team-list">
                       {pendingInvitations.map((invitation) => (
                         <div className="team-row" key={invitation.id}>
-                          <div><strong>{invitation.email}</strong><small>{invitation.role === "attendant" ? "Worker (Attendant)" : invitation.role}</small></div>
+                          <div><strong>{invitation.email}</strong><small>{invitation.role === "attendant" ? "Worker (Attendant)" : invitation.role.replaceAll("_", " ")}</small></div>
                           <span className={`team-status ${invitation.status}`}>{invitation.status}</span>
                         </div>
                       ))}
                     </div>
-                  </section>
-                )}
+                    )}
+                </section>
               </div>
             ) : dialog === "farm" ? (
               <form className="form-stack dialog-form" onSubmit={handleFarmCreate} onChange={() => { farmApplicationIdempotencyKey.current = null; }}>
