@@ -14,14 +14,17 @@ vi.mock("next/link", () => ({
 afterEach(cleanup);
 
 describe("dashboard mobile navigation", () => {
-  it("forwards tab state, counts and permission-based visibility", () => {
+  it("renders the supplied role-appropriate tabs and forwards navigation", () => {
     const onChange = vi.fn();
     render(
       <DashboardMobileNavigation
         tab="daily"
         batchCount={2}
-        canViewSales={false}
-        canViewInventory
+        items={[
+          { id: "daily", label: "Daily", icon: "daily" },
+          { id: "batches", label: "Batches", icon: "batch" },
+          { id: "inventory", label: "Inventory", icon: "feed" },
+        ]}
         onChange={onChange}
       />,
     );
