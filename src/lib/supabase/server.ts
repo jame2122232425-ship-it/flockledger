@@ -19,8 +19,15 @@ export async function createSupabaseServerClient() {
         return cookieStore.getAll();
       },
       setAll(cookiesToSet) {
-        for (const { name, value, options } of cookiesToSet) {
-          cookieStore.set(name, value, options);
+        // Server Components can read cookies but Next.js does not let them
+        // write refreshed auth cookies. Route Handlers can persist them; a
+        // render can safely skip the write and let the next API request refresh.
+        try {
+          for (const { name, value, options } of cookiesToSet) {
+            cookieStore.set(name, value, options);
+          }
+        } catch {
+          // Cookie writes are unavailable while rendering a Server Component.
         }
       },
     },

@@ -33,6 +33,19 @@ export async function GET(request: NextRequest) {
     } = await supabase.auth.getUser();
     if (authError || !user) return apiError("Authentication required.", 401);
 
+    const { data: permissions, error: permissionError } = await supabase.rpc(
+      "get_my_farm_permissions",
+      { p_farm_id: parsedQuery.data.farmId },
+    );
+    if (permissionError) {
+      if (permissionError.code === "42501") return apiError("Batch view permission required.", 403);
+      console.error("Failed to verify batch access:", permissionError.code);
+      return apiError("Could not verify batch access.", 500);
+    }
+    const canViewBatches = (permissions ?? []).includes("batches.view")
+      || (permissions ?? []).includes("batches.view.assigned");
+    if (!canViewBatches) return apiError("Batch view permission required.", 403);
+
     let query = supabase
       .from("batches")
       .select(BATCH_FIELDS, { count: "exact" })

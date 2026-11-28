@@ -90,7 +90,10 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   const target = await getTarget(context);
   if (!target) return apiError("Unknown record type or invalid record ID.", 404);
   if (target.definition.deletable === false) {
-    return apiError("Batches cannot be deleted; preserve the batch record and its audit history.", 405);
+    return apiError(
+      target.definition.deletionMessage ?? "This record cannot be deleted; preserve its audit history.",
+      405,
+    );
   }
   const farmId = z.string().uuid().safeParse(request.nextUrl.searchParams.get("farmId"));
   if (!farmId.success) return apiError("Provide a valid farmId.", 400);

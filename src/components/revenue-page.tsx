@@ -54,6 +54,7 @@ function RevenueDetailField({ label, value }: { label: string; value: string }) 
 export function RevenuePage({
   farmId,
   farmName,
+  role = "owner",
   batches,
   loadingBatches,
   canCreateSales,
@@ -64,6 +65,7 @@ export function RevenuePage({
 }: {
   farmId: string;
   farmName: string;
+  role?: string;
   batches: FarmBatch[];
   loadingBatches: boolean;
   canCreateSales: boolean;
@@ -72,6 +74,13 @@ export function RevenuePage({
   canDownloadReceipts: boolean;
   onFeedback: (message: string) => void;
 }) {
+  const revenueMode = role === "accountant"
+    ? "accountant"
+    : !canViewPaymentHistory
+      ? "operations"
+      : role === "manager"
+        ? "manager-finance"
+        : "owner";
   const [filters, setFilters] = useState<RevenueFilters>({
     from: "",
     to: "",
@@ -465,7 +474,7 @@ export function RevenuePage({
     const isPayment = paymentDetail !== null;
     const payment = paymentDetail?.payment ?? null;
     return (
-      <>
+      <div className={`revenue-workspace revenue-workspace-${revenueMode}`}>
         <div className="page-heading record-detail-heading revenue-detail-heading">
           <div>
             <p className="eyebrow">{isPayment ? "PAYMENT DETAILS" : "SALE DETAILS"}</p>
@@ -580,19 +589,41 @@ export function RevenuePage({
           )}
           {receiptError && <p className="inline-error" role="alert">{receiptError}</p>}
         </section>
-      </>
+      </div>
     );
   }
 
+  const pageCopy = revenueMode === "accountant"
+    ? {
+      eyebrow: "FINANCE CONTROL",
+      title: "Revenue & reconciliation",
+      subtitle: "Review sales, customer receipts and balances that need follow-up.",
+    }
+    : revenueMode === "manager-finance"
+      ? {
+        eyebrow: "MANAGER SALES & FINANCE",
+        title: "Revenue overview",
+        subtitle: "Review sales performance and financial details available to your account.",
+      }
+      : revenueMode === "operations"
+      ? {
+        eyebrow: "SALES OPERATIONS",
+        title: "Sales activity",
+        subtitle: "Track sale volumes and batch activity. Financial amounts are restricted for this role.",
+      }
+      : {
+        eyebrow: "FARM FINANCES",
+        title: "Revenue overview",
+        subtitle: "Monitor sales, cash received and outstanding customer balances.",
+      };
+
   return (
-    <>
-      <div className="page-heading revenue-page-heading">
+    <div className={`revenue-workspace revenue-workspace-${revenueMode}`}>
+      <div className={`page-heading revenue-page-heading revenue-page-heading-${revenueMode}`}>
         <div>
-          <p className="eyebrow">SALES &amp; RECEIPTS</p>
-          <h1>Revenue</h1>
-          <p className="page-subtitle">{canViewPaymentHistory
-            ? "Track sales, customer payments, and outstanding balances."
-            : "Track sale records and production performance."}</p>
+          <p className="eyebrow">{pageCopy.eyebrow}</p>
+          <h1>{pageCopy.title}</h1>
+          <p className="page-subtitle">{pageCopy.subtitle}</p>
         </div>
         <button
           className="button button-primary"
@@ -607,16 +638,32 @@ export function RevenuePage({
 
       {!canCreateSales && !canRecordPayments && canViewPaymentHistory && (
         <div className="revenue-permission-note">
-          You can view revenue and payment history but cannot record financial transactions.
+          {revenueMode === "accountant"
+            ? "You can review and reconcile transactions. Sale entry is restricted for this account."
+            : "You can view revenue and payment history but cannot record financial transactions."}
+        </div>
+      )}
+      {revenueMode === "operations" && (
+        <div className="revenue-role-banner">
+          <span className="revenue-role-banner-icon"><Icon name="sales" /></span>
+          <div>
+            <strong>Operational sales view</strong>
+            <p>Sale volumes and batch details are available here. Prices, payments and balances are reserved for finance-authorized roles.</p>
+          </div>
+          {canCreateSales && <span className="revenue-role-banner-tag">Sale entry enabled</span>}
         </div>
       )}
       {canCreateSales && !canRecordPayments && canViewPaymentHistory && (
         <div className="revenue-permission-note">
-          You can record sales. Only owners and accountants can record payments.
+          {revenueMode === "accountant"
+            ? canRecordPayments
+              ? "You can create sales and record customer payments."
+              : "You can create sales. Payment entry is not enabled for this account."
+            : "You can record sales. Only finance-authorized roles can record payments."}
         </div>
       )}
 
-      <section className="metric-grid revenue-summary-grid" aria-label="Revenue summary">
+      <section className={`metric-grid revenue-summary-grid ${!canViewPaymentHistory ? "revenue-summary-grid-single" : ""}`} aria-label="Revenue summary">
         {canViewPaymentHistory
           ? <Metric icon="sales" label="Sales" value={formatKes(visibleSummary.sales_kes)} note={`${formatNumber(visibleSummary.sale_count)} ${visibleSummary.sale_count === 1 ? "ledger entry" : "ledger entries"} in this view`} tone="gold" />
           : <Metric icon="sales" label="Sales recorded" value={formatNumber(visibleSummary.sale_count)} note="Sale transactions in this view" tone="gold" />}
@@ -647,7 +694,12 @@ export function RevenuePage({
 
       <section className="content-card table-card revenue-ledger-card">
         <div className="table-toolbar">
-          <div><h2 className="table-title">Sales ledger</h2><p className="table-subtitle">Sales and closed-batch adjustments matching your filters</p></div>
+          <div>
+            <h2 className="table-title">{revenueMode === "operations" ? "Sales activity" : revenueMode === "accountant" ? "Receipts & sales ledger" : "Sales ledger"}</h2>
+            <p className="table-subtitle">{revenueMode === "operations"
+              ? "Recorded sale volumes and closed-batch adjustments matching your filters"
+              : "Sales, payment status and closed-batch adjustments matching your filters"}</p>
+          </div>
           <span className="table-hint">{formatNumber(pagination.total)} {pagination.total === 1 ? "entry" : "entries"}</span>
         </div>
         {displayError && <div className="notice error-notice revenue-error" role="alert">{displayError}</div>}
@@ -660,7 +712,7 @@ export function RevenuePage({
           <>
             <div className="table-scroll revenue-desktop-ledger">
               <table>
-                <thead><tr><th>Date</th><th>Buyer / entry</th><th>Batch</th><th>Quantity</th><th>Sales</th><th>Received</th><th>Outstanding</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Date</th><th>Buyer / entry</th><th>Batch</th><th>Quantity</th>{canViewPaymentHistory && <><th>Sales</th><th>Received</th><th>Outstanding</th><th>Status</th></>}<th>Actions</th></tr></thead>
                 <tbody>
                   {rows.map((sale) => (
                     <tr key={sale.id} className={sale.is_adjustment ? "revenue-adjustment-row" : ""}>
@@ -668,10 +720,12 @@ export function RevenuePage({
                       <td><span className="revenue-buyer-cell"><strong>{sale.customer}</strong><small>{sale.is_adjustment ? sale.remarks : sale.receipt_number || "Sale"}</small></span></td>
                       <td>{batchNames.get(sale.batch_id) ?? "—"}</td>
                       <td>{formatNumber(sale.birds_sold)} birds<small className="revenue-cell-secondary">{formatNumber(sale.total_weight_kg, 2)} kg</small></td>
-                      <td>{canViewPaymentHistory ? formatKes(sale.amount_kes) : ""}</td>
-                      <td>{canViewPaymentHistory ? formatKes(sale.paid_kes) : ""}</td>
-                      <td className={canViewPaymentHistory && sale.outstanding_kes > 0 ? "revenue-due-value" : ""}>{canViewPaymentHistory ? formatKes(sale.outstanding_kes) : ""}</td>
-                      <td>{canViewPaymentHistory && <><span className={`revenue-status-pill ${sale.payment_status}`}>{sale.payment_status === "partial" ? "Partial" : sale.payment_status}</span>{sale.is_adjustment && <span className="revenue-adjustment-tag">Adjustment</span>}</>}</td>
+                      {canViewPaymentHistory && <>
+                        <td>{formatKes(sale.amount_kes)}</td>
+                        <td>{formatKes(sale.paid_kes)}</td>
+                        <td className={sale.outstanding_kes > 0 ? "revenue-due-value" : ""}>{formatKes(sale.outstanding_kes)}</td>
+                        <td><span className={`revenue-status-pill ${sale.payment_status}`}>{sale.payment_status === "partial" ? "Partial" : sale.payment_status}</span>{sale.is_adjustment && <span className="revenue-adjustment-tag">Adjustment</span>}</td>
+                      </>}
                       <td><div className="revenue-row-actions">{!sale.is_adjustment && <button type="button" className="revenue-action-link" onClick={() => openSaleDetails(sale)}>Details</button>}{canViewPaymentHistory && !sale.is_adjustment && <button type="button" className="revenue-action-link" onClick={() => openPaymentDialog(sale)}>Payments</button>}{canDownloadReceipts && !sale.is_adjustment && <><button type="button" className="revenue-action-link" onClick={() => void handleSaleReceiptDownload(sale)}>PDF</button><button type="button" className="revenue-action-link" onClick={() => void handleSaleReceiptPrint(sale)}>Print</button></>}{canRecordPayments && !sale.is_adjustment && sale.outstanding_kes > 0 && <button type="button" className="revenue-action-link primary" onClick={() => openPaymentDialog(sale)}>Add payment</button>}</div></td>
                     </tr>
                   ))}
@@ -785,6 +839,6 @@ export function RevenuePage({
           </section>
         </div>
       )}
-    </>
+    </div>
   );
 }

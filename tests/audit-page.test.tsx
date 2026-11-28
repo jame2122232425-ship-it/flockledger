@@ -37,7 +37,7 @@ afterEach(() => {
 
 describe("farm audit event details", () => {
   it("opens a snapshot detail view and returns to the filtered history", async () => {
-    render(<AuditPage farmId={farmId} role="owner" />);
+    render(<AuditPage farmId={farmId} role="owner" permissions={[]} />);
 
     expect(await screen.findByRole("heading", { name: "Audit log" })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Activity category" })).toBeTruthy();
@@ -55,7 +55,7 @@ describe("farm audit event details", () => {
   });
 
   it("filters the event list by category and date range", async () => {
-    render(<AuditPage farmId={farmId} role="owner" />);
+    render(<AuditPage farmId={farmId} role="owner" permissions={[]} />);
 
     await screen.findByRole("button", { name: "Open audit event 42" });
     fireEvent.click(screen.getByRole("button", { name: "Financial" }));
@@ -84,10 +84,24 @@ describe("farm audit event details", () => {
   });
 
   it("does not fetch or expose audit details to a non-owner", async () => {
-    render(<AuditPage farmId={farmId} role="manager" />);
+    render(<AuditPage farmId={farmId} role="manager" permissions={[]} />);
 
     expect(screen.getByRole("heading", { name: "Audit access is restricted" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull();
     await waitFor(() => expect(requestMock).not.toHaveBeenCalled());
+  });
+
+  it("limits accountants to the financial audit category", async () => {
+    render(<AuditPage farmId={farmId} role="accountant" permissions={["audit.view.financial"]} />);
+
+    expect(await screen.findByRole("heading", { name: "Audit log" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Financial" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "All categories" })).toBeNull();
+    await waitFor(() => {
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.stringContaining("category=financial"),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      );
+    });
   });
 });

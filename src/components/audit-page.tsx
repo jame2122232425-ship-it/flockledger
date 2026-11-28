@@ -20,7 +20,6 @@ type AuditEvent = {
 };
 
 const ownerAuditCategories: AuditCategory[] = ["all", "operational", "financial", "inventory"];
-const noAuditCategories: AuditCategory[] = [];
 const emptyPagination: PageMetadata = {
   page: 1,
   pageSize: 25,
@@ -60,8 +59,20 @@ function displayJson(value: unknown | null) {
   return value == null ? "No snapshot recorded" : JSON.stringify(value, null, 2);
 }
 
-export function AuditPage({ farmId, role }: { farmId: string; role: string }) {
-  const categories = role === "owner" ? ownerAuditCategories : noAuditCategories;
+export function AuditPage({
+  farmId,
+  role,
+  permissions,
+}: {
+  farmId: string;
+  role: string;
+  permissions: string[];
+}) {
+  const categories: AuditCategory[] = role === "owner"
+    ? ownerAuditCategories
+    : permissions.includes("audit.view.financial")
+      ? ["financial"]
+      : [];
   const [selectedCategory, setSelectedCategory] = useState<AuditCategory>(categories[0] ?? "operational");
   const category = categories.includes(selectedCategory) ? selectedCategory : categories[0] ?? "operational";
   const [from, setFrom] = useState("");
@@ -154,12 +165,12 @@ export function AuditPage({ farmId, role }: { farmId: string; role: string }) {
     }
   };
 
-  if (role !== "owner") {
+  if (!categories.length) {
     return (
       <section className="audit-page">
         <div className="content-card audit-restricted">
           <h1>Audit access is restricted</h1>
-          <p>Only the farm owner can view audit history.</p>
+          <p>Your farm permissions do not include an audit category.</p>
         </div>
       </section>
     );
@@ -175,10 +186,12 @@ export function AuditPage({ farmId, role }: { farmId: string; role: string }) {
         <div className="audit-hero-copy">
           <div className="audit-eyebrow-row">
             <p className="eyebrow">FARM GOVERNANCE</p>
-            <span className="audit-owner-badge">Owner only</span>
+            <span className="audit-owner-badge">{role === "owner" ? "Owner access" : "Financial audit access"}</span>
           </div>
           <h1>Audit log</h1>
-          <p>Review a traceable history of changes made across your farm.</p>
+          <p>{role === "owner"
+            ? "Review a traceable history of changes made across your farm."
+            : "Review financial changes made across your farm."}</p>
         </div>
         <div className="audit-hero-actions">
           <span>Audit access is recorded</span>

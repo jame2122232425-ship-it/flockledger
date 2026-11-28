@@ -59,10 +59,11 @@ insert into public.daily_records (
   ('20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000002', '2026-01-02', 1, 0, 40, 5, 80, '10000000-0000-4000-8000-000000000002');
 
 insert into public.inventory_items (
-  id, farm_id, name, item_type, unit, reorder_level, created_at
+  id, farm_id, name, item_type, unit, reorder_level, category, created_at
 ) values
-  ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'Starter feed A', 'feed', 'kg', 10, clock_timestamp()),
-  ('40000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'Starter feed B', 'feed', 'kg', 10, clock_timestamp());
+  ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'Starter feed A', 'feed', 'kg', 10, 'feed', clock_timestamp()),
+  ('40000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'Starter feed B', 'feed', 'kg', 10, 'feed', clock_timestamp()),
+  ('40000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000001', 'Medicine A', 'medicine_vaccine', 'dose', 2, 'medicine_vaccine', clock_timestamp());
 
 insert into public.stock_movements (
   farm_id, item_id, batch_id, movement_date, received, used, created_by
@@ -414,19 +415,102 @@ begin
 
   rejected := false;
   begin
-    insert into public.stock_movements (
-      farm_id, item_id, batch_id, movement_date, received, used, created_by
-    ) values (
+    perform public.record_inventory_movement(
       '20000000-0000-4000-8000-000000000001',
       '40000000-0000-4000-8000-000000000002',
-      '30000000-0000-4000-8000-000000000001',
-      '2026-01-03', 1, 0,
-      '10000000-0000-4000-8000-000000000001'
+      null, 'receipt', '2026-01-03', 1, null, null, null, null, null, null,
+      'f0000000-0000-4000-8000-000000000010'
     );
-  exception when foreign_key_violation or raise_exception then
+  exception when foreign_key_violation then
     rejected := true;
   end;
-  perform pg_temp.assert_true(rejected, 'Farm A cannot reference Farm B inventory item');
+  perform pg_temp.assert_true(rejected, 'Farm A cannot use the movement RPC for Farm B inventory');
+end;
+$$;
+
+-- Owners assign attendants only the running batches they are responsible for.
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select public.replace_farm_batch_assignments(
+  '20000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000005',
+  array['30000000-0000-4000-8000-000000000001']::uuid[]
+);
+
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000005', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+do $$
+declare
+  visible_batches bigint;
+  visible_records bigint;
+  rejected boolean := false;
+begin
+  select count(*) into visible_batches
+  from public.batches
+  where farm_id = '20000000-0000-4000-8000-000000000001';
+  select count(*) into visible_records
+  from public.daily_records
+  where farm_id = '20000000-0000-4000-8000-000000000001';
+
+  perform pg_temp.assert_true(
+    public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'batches.view.assigned')
+      and not public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'batches.view'),
+    'Attendant has assigned-batch permission without farm-wide batch access'
+  );
+  perform pg_temp.assert_true(
+    visible_batches = 1 and visible_records = 1,
+    'Attendant reads assigned batch and production records'
+  );
+  begin
+    perform public.replace_farm_batch_assignments(
+      '20000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000005',
+      array[]::uuid[]
+    );
+  exception when insufficient_privilege then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'Attendant cannot manage batch assignments');
+end;
+$$;
+
+-- A farm role without batches.view cannot read batch records.
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000007', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+do $$
+declare
+  visible bigint;
+begin
+  select count(*) into visible
+  from public.batches
+  where farm_id = '20000000-0000-4000-8000-000000000001';
+  perform pg_temp.assert_true(
+    visible = 0,
+    'Inventory officer without batches.view cannot read batch rows'
+  );
+  perform pg_temp.assert_true(
+    not public.has_farm_permission(
+      '20000000-0000-4000-8000-000000000001',
+      'batches.view'
+    ),
+    'Inventory officer role lacks batches.view'
+  );
+  perform pg_temp.assert_true(
+    public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.view')
+      and public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.adjust.request')
+      and public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.manage')
+      and not public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.adjust'),
+    'Inventory officer can view, manage stock, and request adjustments without approval access'
+  );
 end;
 $$;
 
@@ -451,6 +535,20 @@ declare
   visible bigint;
   rejected boolean := false;
 begin
+  select count(*) into visible
+  from public.batches
+  where farm_id = '20000000-0000-4000-8000-000000000001';
+  perform pg_temp.assert_true(
+    visible > 0,
+    'Manager with batches.view can read batch rows'
+  );
+  perform pg_temp.assert_true(
+    public.has_farm_permission(
+      '20000000-0000-4000-8000-000000000001',
+      'batches.view'
+    ),
+    'Manager retains batches.view'
+  );
   perform pg_temp.assert_true(
     not public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'finance.view'),
     'Manager does not have farm-wide finance access'
@@ -462,6 +560,11 @@ begin
   perform pg_temp.assert_true(
     public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'sales.view'),
     'Manager retains operational sales access'
+  );
+  perform pg_temp.assert_true(
+    public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.manage')
+      and public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.adjust.request'),
+    'Manager can manage inventory and submit adjustment requests'
   );
 
   sale_result := public.create_sale_idempotent(
@@ -653,11 +756,262 @@ select pg_temp.assert_true(
   'Owner revocation immediately removes Manager delegations'
 );
 
+-- Inventory Officers submit adjustments; only Owner or delegated inventory.adjust holders decide them.
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000007', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select pg_temp.assert_true(
+  public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.adjust.request')
+    and not public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.adjust'),
+  'Inventory Officer can request but cannot approve stock adjustments'
+);
+select public.create_inventory_adjustment_request(
+  '20000000-0000-4000-8000-000000000001',
+  '40000000-0000-4000-8000-000000000001',
+  null, 'usage', '2026-01-05', 5,
+  'Fixture adjustment request', 'f0000000-0000-4000-8000-000000000001'
+);
+select pg_temp.assert_true(
+  (public.create_inventory_adjustment_request(
+    '20000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    null, 'usage', '2026-01-05', 5,
+    'Fixture adjustment request', 'f0000000-0000-4000-8000-000000000001'
+  ) ->> 'id')::uuid = (
+    select id from public.inventory_adjustment_requests
+    where request_key = 'f0000000-0000-4000-8000-000000000001'
+  ),
+  'Adjustment retries with the same key return the existing request'
+);
+select public.create_inventory_adjustment_request(
+  '20000000-0000-4000-8000-000000000001',
+  '40000000-0000-4000-8000-000000000001',
+  null, 'usage', '2026-01-05', 1000,
+  'Insufficient stock test', 'f0000000-0000-4000-8000-000000000003'
+);
+
+do $$
+declare
+  request_id uuid;
+  movement jsonb;
+  retried_movement jsonb;
+  rejected boolean := false;
+begin
+  select id into request_id
+  from public.inventory_adjustment_requests
+  where request_key = 'f0000000-0000-4000-8000-000000000001';
+  begin
+    perform public.decide_inventory_adjustment_request(request_id, 'approved', null);
+  exception when insufficient_privilege then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'Inventory Officer cannot approve an adjustment request');
+  rejected := false;
+  begin
+    insert into public.stock_movements (
+      farm_id, item_id, movement_date, received, used, created_by
+    ) values (
+      '20000000-0000-4000-8000-000000000001',
+      '40000000-0000-4000-8000-000000000001',
+      '2026-01-05', 1, 0, auth.uid()
+    );
+  exception when insufficient_privilege then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'Inventory Officer cannot write stock movements directly');
+
+  movement := public.record_inventory_movement(
+    '20000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    null, 'receipt', '2026-01-05', 4, null, null, null, null, null, null,
+    'f0000000-0000-4000-8000-000000000011'
+  );
+  retried_movement := public.record_inventory_movement(
+    '20000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    null, 'receipt', '2026-01-05', 4, null, null, null, null, null, null,
+    'f0000000-0000-4000-8000-000000000011'
+  );
+  perform pg_temp.assert_true(
+    movement ->> 'id' = retried_movement ->> 'id',
+    'Authorized inventory movement RPC retries are idempotent'
+  );
+end;
+$$;
+
+reset role;
+do $$
+declare
+  rejected boolean := false;
+begin
+  begin
+    update public.stock_movements
+    set remarks = 'should not change'
+    where request_key = 'f0000000-0000-4000-8000-000000000011';
+  exception when object_not_in_prerequisite_state then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'Stock movement ledger rejects privileged updates');
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+do $$
+declare
+  movement jsonb;
+  rejected boolean := false;
+begin
+  movement := public.record_inventory_movement(
+    '20000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000003',
+    null, 'receipt', '2026-01-05', 10, null, null, 'MED-01',
+    '2026-12-31', null, null, 'f0000000-0000-4000-8000-000000000012'
+  );
+  perform public.record_inventory_movement(
+    '20000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000003',
+    null, 'issue', '2026-01-06', 3, null, null, 'MED-01',
+    null, null, null, 'f0000000-0000-4000-8000-000000000013'
+  );
+  begin
+    perform public.record_inventory_movement(
+      '20000000-0000-4000-8000-000000000001',
+      '40000000-0000-4000-8000-000000000003',
+      null, 'issue', '2027-01-01', 1, null, null, 'MED-01',
+      null, null, null, 'f0000000-0000-4000-8000-000000000014'
+    );
+  exception when data_exception then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'Expired medicine cannot be issued');
+
+  rejected := false;
+  begin
+    perform public.record_inventory_movement(
+      '20000000-0000-4000-8000-000000000001',
+      '40000000-0000-4000-8000-000000000003',
+      null, 'issue', '2026-01-06', 8, null, null, 'MED-01',
+      null, null, null, 'f0000000-0000-4000-8000-000000000015'
+    );
+  exception when raise_exception then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'Medicine lot issue cannot exceed its remaining balance');
+end;
+$$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select public.replace_manager_permission_delegations(
+  '20000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000003',
+  array['inventory.adjust']::text[]
+);
+select public.create_inventory_adjustment_request(
+  '20000000-0000-4000-8000-000000000001',
+  '40000000-0000-4000-8000-000000000001',
+  null, 'receipt', '2026-01-05', 1,
+  'Owner self-approval test', 'f0000000-0000-4000-8000-000000000002'
+);
+
+do $$
+declare
+  request_id uuid;
+  rejected boolean := false;
+begin
+  select id into request_id
+  from public.inventory_adjustment_requests
+  where request_key = 'f0000000-0000-4000-8000-000000000002';
+  begin
+    perform public.decide_inventory_adjustment_request(request_id, 'approved', null);
+  exception when insufficient_privilege then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'Adjustment requesters cannot approve their own requests');
+end;
+$$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+
+select pg_temp.assert_true(
+  public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'inventory.adjust'),
+  'Owner can delegate adjustment approvals to a Manager'
+);
+select public.decide_inventory_adjustment_request(
+  (select id from public.inventory_adjustment_requests
+   where request_key = 'f0000000-0000-4000-8000-000000000001'),
+  'approved', 'Reviewed by delegated Manager'
+);
+do $$
+declare
+  request_id uuid;
+  rejected boolean := false;
+begin
+  select id into request_id
+  from public.inventory_adjustment_requests
+  where request_key = 'f0000000-0000-4000-8000-000000000003';
+  begin
+    perform public.decide_inventory_adjustment_request(request_id, 'approved', null);
+  exception when raise_exception then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(
+    rejected
+      and (select status = 'pending' and stock_movement_id is null
+           from public.inventory_adjustment_requests where id = request_id),
+    'Insufficient stock prevents approval without changing request state'
+  );
+end;
+$$;
+select public.decide_inventory_adjustment_request(
+  (select id from public.inventory_adjustment_requests
+   where request_key = 'f0000000-0000-4000-8000-000000000003'),
+  'rejected', 'Insufficient stock'
+);
+select public.decide_inventory_adjustment_request(
+  (select id from public.inventory_adjustment_requests
+   where request_key = 'f0000000-0000-4000-8000-000000000002'),
+  'rejected', 'Requesters cannot self-approve'
+);
+
+select pg_temp.assert_true(
+  (select status = 'approved' and stock_movement_id is not null
+   from public.inventory_adjustment_requests
+   where request_key = 'f0000000-0000-4000-8000-000000000001')
+    and (select status = 'rejected' and stock_movement_id is null
+         from public.inventory_adjustment_requests
+         where request_key = 'f0000000-0000-4000-8000-000000000002'),
+  'Adjustment decisions preserve approval state and append approved stock movements'
+);
+
 -- Accountants use authorized transaction RPCs; direct financial table writes are blocked.
 reset role;
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000004', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 set local role authenticated;
+
+select pg_temp.assert_true(
+  public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'audit.view.financial')
+    and not public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'audit.view.full')
+    and not public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'audit.view.operational'),
+  'Accountant is limited to financial audit access'
+);
+select pg_temp.assert_true(
+  (select count(*) = 1 from public.farm_memberships
+   where farm_id = '20000000-0000-4000-8000-000000000001'),
+  'Accountant cannot enumerate other farm memberships'
+);
 
 do $$
 declare
@@ -934,6 +1288,11 @@ begin
     rejected := true;
   end;
   perform pg_temp.assert_true(rejected, 'Attendant cannot INSERT health record');
+  perform pg_temp.assert_true(
+    public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'health.coordinate')
+      and not public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'health.view'),
+    'Attendant can coordinate incidents without clinical health-record access'
+  );
 end;
 $$;
 
@@ -942,6 +1301,13 @@ reset role;
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000006', true);
 select set_config('request.jwt.claim.role', 'authenticated', true);
 set local role authenticated;
+
+select pg_temp.assert_true(
+  public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'health.record')
+    and public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'health.manage')
+    and not public.has_farm_permission('20000000-0000-4000-8000-000000000001', 'finance.view'),
+  'Veterinarian can manage clinical health records without financial access'
+);
 
 insert into public.health_records (
   farm_id, batch_id, record_date, record_type, product_name,
@@ -1026,6 +1392,7 @@ declare
   user_id uuid;
   audit_category text;
   rejected boolean;
+  allowed boolean;
 begin
   foreach user_id in array array[
     '10000000-0000-4000-8000-000000000003'::uuid,
@@ -1036,6 +1403,8 @@ begin
   ] loop
     perform set_config('request.jwt.claim.sub', user_id::text, true);
     foreach audit_category in array array['all', 'operational', 'financial', 'inventory'] loop
+      allowed := user_id = '10000000-0000-4000-8000-000000000004'
+        and audit_category = 'financial';
       rejected := false;
       begin
         perform public.get_farm_audit_page(
@@ -1045,8 +1414,8 @@ begin
         rejected := true;
       end;
       perform pg_temp.assert_true(
-        rejected,
-        'Non-owner ' || user_id || ' cannot list ' || audit_category || ' audit'
+        rejected = not allowed,
+        'Non-owner ' || user_id || ' audit access matches role grants for ' || audit_category
       );
     end loop;
 

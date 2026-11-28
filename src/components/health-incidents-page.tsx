@@ -83,7 +83,7 @@ export function HealthIncidentsPage({
   }
 
   return (
-    <>
+    <div className="health-incidents-page">
       <div className="page-heading">
         <div>
           <p className="eyebrow">FLOCK HEALTH</p>
@@ -129,8 +129,8 @@ export function HealthIncidentsPage({
                 </article>
               ))}
             </div>
-          ) : <div className="empty-inline">No health incidents have been reported.</div>}
+          ) : <div className="empty-inline health-incident-empty">No health incidents have been reported.</div>}
       </section>
-    </>
+    </div>
   );
 }

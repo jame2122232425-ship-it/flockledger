@@ -44,17 +44,19 @@ function RecordDetailPage({
   title,
   subtitle,
   onBack,
+  variant,
   children,
 }: {
   eyebrow: string;
   title: string;
   subtitle: string;
   onBack: () => void;
+  variant?: "batch";
   children: ReactNode;
 }) {
   return (
     <>
-      <div className="page-heading record-detail-heading">
+      <div className={`page-heading record-detail-heading ${variant ? `record-detail-${variant}-heading` : ""}`}>
         <div>
           <p className="eyebrow">{eyebrow}</p>
           <h1>{title}</h1>
@@ -62,20 +64,22 @@ function RecordDetailPage({
         </div>
         <button className="button button-quiet" type="button" onClick={onBack}>Back to list</button>
       </div>
-      <section className="content-card record-detail-card">{children}</section>
+      <section className={`content-card record-detail-card ${variant ? `record-detail-${variant}-card` : ""}`}>{children}</section>
     </>
   );
 }
 
 function DetailSection({
   title,
+  className = "",
   children,
 }: {
   title: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="record-detail-section">
+    <section className={`record-detail-section ${className}`}>
       <h2>{title}</h2>
       <dl className="record-detail-grid">{children}</dl>
     </section>
@@ -192,10 +196,11 @@ export function BatchesPage({
         title={selectedBatch.batch_code}
         subtitle={`${selectedBatch.batch_type}${selectedBatch.house ? ` · ${selectedBatch.house}` : ""}`}
         onBack={() => setSelectedBatch(null)}
+        variant="batch"
       >
         {detailError && <div className="notice error-notice" role="alert">{detailError}</div>}
         {!details && !detailError && <div className="empty-inline" role="status">Loading batch details…</div>}
-        <DetailSection title="Batch information">
+        <DetailSection title="Batch information" className="batch-detail-section batch-detail-profile">
           <DetailField label="Status" value={(details ?? selectedBatch).status === "running" ? "Active" : "Closed"} />
           <DetailField label="Date placed" value={shortDate((details ?? selectedBatch).date_placed)} />
           <DetailField label="Date closed" value={details?.date_sold_out ? shortDate(details.date_sold_out) : "—"} />
@@ -208,7 +213,7 @@ export function BatchesPage({
           <DetailField label="Age" value={(details ?? selectedBatch).status === "running" ? `Day ${formatNumber((details ?? selectedBatch).age_days)}` : "Closed"} />
           <DetailField label="Notes" value={details?.remarks ?? "—"} />
         </DetailSection>
-        <DetailSection title="Flock performance">
+        <DetailSection title="Flock performance" className="batch-detail-section batch-detail-performance">
           <DetailField label="Deaths" value={formatNumber((details ?? selectedBatch).dead)} />
           <DetailField label="Culls" value={formatNumber((details ?? selectedBatch).culled)} />
           <DetailField label="Mortality" value={`${formatNumber((details ?? selectedBatch).mortality_percent, 1)}%`} />
@@ -221,7 +226,7 @@ export function BatchesPage({
           <DetailField label="EPEF" value={details?.epef == null ? "—" : formatNumber(details.epef, 1)} />
         </DetailSection>
         {canViewFinance && (
-          <DetailSection title="Revenue">
+          <DetailSection title="Revenue" className="batch-detail-section batch-detail-finance">
             <DetailField label="Sales" value={formatKes((details ?? selectedBatch).revenue_kes)} />
             <DetailField label="Payments received" value={details ? formatKes(details.paid_kes) : "—"} />
             <DetailField label="Outstanding" value={formatKes((details ?? selectedBatch).outstanding_kes)} />

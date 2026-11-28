@@ -1,32 +1,34 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/app-icon";
 
-export type AppTab = "overview" | "batches" | "daily" | "health" | "revenue" | "audit" | "platform";
+export type AppTab = "overview" | "batches" | "daily" | "health" | "inventory" | "revenue" | "audit" | "platform";
+export type WorkspaceNavItem = { id: AppTab; label: string; icon: "overview" | "batch" | "daily" | "health" | "feed" | "sales" | "billing" };
 
-const primaryTabs = [
+const defaultPrimaryTabs: WorkspaceNavItem[] = [
   { id: "overview", label: "Overview", icon: "overview" },
   { id: "batches", label: "Batches", icon: "batch" },
   { id: "daily", label: "Daily", icon: "daily" },
   { id: "revenue", label: "Revenue", icon: "sales" },
-] as const;
+];
 
 export function BottomTabs({
   tab,
   batchCount,
-  canViewSales = true,
+  items = defaultPrimaryTabs,
   onChange,
 }: {
   tab: AppTab;
   batchCount: number;
-  canViewSales?: boolean;
+  items?: WorkspaceNavItem[];
   onChange: (tab: AppTab) => void;
 }) {
   return (
-    <nav className="bottom-tabs" aria-label="Mobile navigation">
-      {primaryTabs.filter((item) => item.id !== "revenue" || canViewSales).map((item) => {
+    <nav className="bottom-tabs" aria-label="Mobile navigation" style={{ "--bottom-tab-count": items.length } as CSSProperties}>
+      {items.map((item) => {
         const active = tab === item.id;
         return (
           <button

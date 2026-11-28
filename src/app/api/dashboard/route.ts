@@ -39,6 +39,9 @@ export async function GET(request: NextRequest) {
       console.error("Failed to load dashboard permissions:", permissionsError.code);
       return apiError("Could not load dashboard.", 500);
     }
+    if (!(permissions ?? []).includes("dashboard.view")) {
+      return apiError("Dashboard view permission required.", 403);
+    }
     const canViewFinance = (permissions ?? []).includes("finance.view");
     const { from, to } = paginationRange(pagination);
     let batchQuery = supabase

@@ -10,6 +10,8 @@ describe("editable record definitions", () => {
     expect(editableResources["cash-entries"]).toBeUndefined();
     expect(editableResources["daily-records"].editableFields.batchId).toBeUndefined();
     expect(editableResources.batches.deletable).toBe(false);
+    expect(editableResources.inventory.deletable).toBe(false);
+    expect(editableResources["stock-movements"]).toBeUndefined();
     expect(editableResources.corrections).toBeUndefined();
     expect(editableResources["audit-events"]).toBeUndefined();
   });

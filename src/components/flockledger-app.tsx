@@ -7,18 +7,28 @@ import { useRouter } from "next/navigation";
 import { generateBatchCode, generateBatchCodeSuffix } from "@/lib/batches/batch-code";
 import { dailyRecordCreateSchema } from "@/lib/validation/daily-records";
 import { Icon } from "@/components/app-icon";
-import { Metric } from "@/components/metric-card";
 import { PasswordField } from "@/components/password-input";
-import { BottomTabs, MobileAccountMenu, type AppTab } from "@/components/mobile-navigation";
+import { MobileAccountMenu, type AppTab, type WorkspaceNavItem } from "@/components/mobile-navigation";
+import { DashboardMobileNavigation } from "@/components/dashboards/navigation";
+import {
+  AccountantDashboard,
+  InventoryOfficerDashboard,
+  ManagerDashboard,
+  OwnerDashboard,
+  PlatformAdministratorDashboard,
+  PoultryAttendantDashboard,
+  VeterinarianDashboard,
+  type RoleViewProps,
+} from "@/components/dashboards/role-views";
+import { RoleDashboard } from "@/components/dashboards/role-dashboard";
 import { RequestError, request } from "@/lib/client/request";
-import { formatKes, formatNumber, shortDate, todayInNairobi } from "@/lib/format";
+import { shortDate, todayInNairobi } from "@/lib/format";
+import { getWorkspaceRedirectHref } from "@/lib/workspace-navigation";
 import type { PageMetadata } from "@/lib/api/pagination";
 import type {
-  Batch,
   DailyRecord,
   DashboardPayload,
   FarmBatch,
-  FarmSummary,
 } from "@/lib/farm/types";
 
 const BatchesPage = dynamic(
@@ -41,11 +51,10 @@ const HealthIncidentsPage = dynamic(
   () => import("@/components/health-incidents-page").then((module) => module.HealthIncidentsPage),
   { loading: () => <div className="empty-inline">Loading health incidents…</div> },
 );
-const PlatformAdminPage = dynamic(
-  () => import("@/components/platform-admin-page").then((module) => module.PlatformAdminPage),
-  { loading: () => <div className="empty-inline">Loading platform controls…</div> },
+const InventoryPage = dynamic(
+  () => import("@/components/inventory-page").then((module) => module.InventoryPage),
+  { loading: () => <div className="empty-inline">Loading inventory…</div> },
 );
-
 type Farm = {
   id: string;
   name: string;
@@ -73,6 +82,37 @@ type PermissionDelegation = {
   revoked_at: string | null;
 };
 
+type BatchAssignment = {
+  user_id: string;
+  batch_id: string;
+  assigned_by: string;
+  assigned_at: string;
+};
+
+type AssignableBatch = {
+  id: string;
+  batch_code: string;
+};
+
+function renderRoleDashboard(role: string, props: RoleViewProps) {
+  switch (role) {
+    case "owner":
+      return <OwnerDashboard {...props} />;
+    case "manager":
+      return <ManagerDashboard {...props} />;
+    case "accountant":
+      return <AccountantDashboard {...props} />;
+    case "attendant":
+      return <PoultryAttendantDashboard {...props} />;
+    case "veterinarian":
+      return <VeterinarianDashboard {...props} />;
+    case "inventory_officer":
+      return <InventoryOfficerDashboard {...props} />;
+    default:
+      return <RoleDashboard role="owner" {...props} />;
+  }
+}
+
 const DELEGABLE_MANAGER_PERMISSIONS = [
   ["staff.invite", "Invite eligible staff"],
   ["staff.assign_roles", "Assign eligible staff roles"],
@@ -95,8 +135,8 @@ function subscribeToTabChanges(onChange: () => void) {
 
 function getTabFromLocation(): Tab {
   const tab = new URLSearchParams(window.location.search).get("tab");
-  return tab === "batches" || tab === "daily" || tab === "health" || tab === "revenue" || tab === "audit"
-    || tab === "platform"
+  return tab === "batches" || tab === "daily" || tab === "health" || tab === "inventory"
+    || tab === "revenue" || tab === "audit" || tab === "platform"
     ? tab
     : "overview";
 }
@@ -259,6 +299,8 @@ export default function FlockLedgerApp({
   const [farmError, setFarmError] = useState("");
   const [teamMembers, setTeamMembers] = useState<Array<{ user_id: string; role: string; created_at: string; profiles?: { full_name: string | null } | null }>>([]);
   const [teamInvitations, setTeamInvitations] = useState<Array<{ id: string; email: string; role: string; status: string }>>([]);
+  const [assignableBatches, setAssignableBatches] = useState<AssignableBatch[]>([]);
+  const [batchAssignments, setBatchAssignments] = useState<Record<string, string[]>>({});
   const [permissionDelegations, setPermissionDelegations] = useState<PermissionDelegation[]>([]);
   const [delegationManagerId, setDelegationManagerId] = useState("");
   const [delegationPermissions, setDelegationPermissions] = useState<string[]>([]);
@@ -269,7 +311,6 @@ export default function FlockLedgerApp({
   const [teamTemporaryPassword, setTeamTemporaryPassword] = useState("");
   const invitationIdempotencyKey = useRef<string | null>(null);
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
-  const [dailyRecords, setDailyRecords] = useState<DailyRecord[]>([]);
   const [dailyRefreshVersion, setDailyRefreshVersion] = useState(0);
   const [dailyRecordLookup, setDailyRecordLookup] = useState<{
     key: string;
@@ -325,6 +366,12 @@ export default function FlockLedgerApp({
       active = false;
     };
   }, [authenticated]);
+
+  useEffect(() => {
+    if (authenticated !== true) return;
+    const workspaceHref = getWorkspaceRedirectHref(window.location);
+    if (workspaceHref) router.replace(workspaceHref);
+  }, [authenticated, router]);
 
   useEffect(() => {
     if (!authNotice) return;
@@ -407,10 +454,10 @@ export default function FlockLedgerApp({
   const dailyRecordLookupFailed = dailyRecordLookup?.key === dailyRecordLookupKey
     && Boolean(dailyRecordLookup.error);
   const farmIsActive = activeFarm?.lifecycle_status === "active";
-  const canViewAudit = activeFarm?.role === "owner";
   const isFarmOwner = activeFarm?.role === "owner";
   const farmPermissions = farmPermissionState?.farmId === farmId ? farmPermissionState.permissions : [];
   const hasPermission = (permission: string) => isFarmOwner || farmPermissions.includes(permission);
+  const canViewAudit = isFarmOwner || farmPermissions.some((permission) => permission.startsWith("audit.view."));
   const canViewTeam = hasPermission("staff.view");
   const canInviteStaff = farmIsActive && hasPermission("staff.invite");
   const canAssignRoles = farmIsActive && hasPermission("staff.assign_roles");
@@ -418,15 +465,49 @@ export default function FlockLedgerApp({
   const canCreateBatches = farmIsActive && hasPermission("batches.create");
   const canViewFinance = hasPermission("finance.view");
   const canViewSales = hasPermission("sales.view") || canViewFinance;
+  const canViewBatches = hasPermission("batches.view") || hasPermission("batches.view.assigned");
+  const canViewDailyRecords = hasPermission("production.view") || hasPermission("production.record");
+  const canViewInventory = farmIsActive && hasPermission("inventory.view");
+  const canManageInventory = farmIsActive && hasPermission("inventory.manage");
+  const canRequestInventoryAdjustment = farmIsActive && hasPermission("inventory.adjust.request");
+  const canApproveInventoryAdjustment = farmIsActive && hasPermission("inventory.adjust");
   const canCreateSales = farmIsActive && hasPermission("finance.sales.create");
   const canRecordPayments = farmIsActive && hasPermission("finance.payments.record");
-  const canViewHealth = hasPermission("health.view");
+  const canViewHealth = hasPermission("health.view") || hasPermission("health.coordinate");
   const canCoordinateHealth = farmIsActive && hasPermission("health.coordinate");
   const pendingInvitations = teamInvitations.filter((invitation) => invitation.status === "pending");
   const batchNames = useMemo(() => new Map([
     ...batches.map((batch) => [batch.batch_id, batch.batch_code] as const),
     ...farmBatches.map((batch) => [batch.id, batch.batch_code] as const),
   ]), [batches, farmBatches]);
+
+  const workspaceRole = activeFarm?.role ?? "owner";
+  const workspaceNavItems: WorkspaceNavItem[] = [
+    {
+      id: "overview",
+      label: workspaceRole === "attendant" ? "My work" : workspaceRole === "veterinarian" ? "Health overview" : workspaceRole === "accountant" ? "Finance overview" : workspaceRole === "inventory_officer" ? "Stock overview" : "Overview",
+      icon: "overview",
+    },
+    ...(canViewBatches ? [{ id: "batches" as const, label: workspaceRole === "attendant" ? "My batches" : "Flock batches", icon: "batch" as const }] : []),
+    ...(canViewDailyRecords ? [{ id: "daily" as const, label: workspaceRole === "attendant" ? "Daily log" : "Daily records", icon: "daily" as const }] : []),
+    ...(canViewHealth ? [{ id: "health" as const, label: workspaceRole === "veterinarian" ? "Clinical & biosecurity" : "Health incidents", icon: "health" as const }] : []),
+    ...(canViewInventory ? [{ id: "inventory" as const, label: workspaceRole === "inventory_officer" ? "Stock control" : "Inventory", icon: "feed" as const }] : []),
+    ...(canViewSales ? [{ id: "revenue" as const, label: workspaceRole === "accountant" ? "Revenue & receipts" : workspaceRole === "manager" ? "Sales activity" : "Revenue & cash", icon: "sales" as const }] : []),
+    ...(canViewAudit ? [{ id: "audit" as const, label: workspaceRole === "accountant" ? "Financial audit" : "Audit history", icon: "sales" as const }] : []),
+    ...(isPlatformAdmin ? [{ id: "platform" as const, label: "Platform administration", icon: "billing" as const }] : []),
+  ];
+  const mobileTabOrder: AppTab[] = workspaceRole === "attendant"
+    ? ["overview", "batches", "daily", "health"]
+    : workspaceRole === "veterinarian"
+      ? ["overview", "health", "batches"]
+      : workspaceRole === "inventory_officer"
+        ? ["overview", "inventory"]
+        : workspaceRole === "accountant"
+          ? ["overview", "revenue", "batches", "audit"]
+          : ["overview", "batches", "daily", "inventory", "revenue"];
+  const mobileNavItems = mobileTabOrder
+    .map((id) => workspaceNavItems.find((item) => item.id === id))
+    .filter((item): item is WorkspaceNavItem => Boolean(item));
 
   useEffect(() => {
     if (authenticated !== true || !farmId) {
@@ -514,7 +595,6 @@ export default function FlockLedgerApp({
     setLoadingDashboard(true);
     setDashboard(null);
     setFarmBatches([]);
-    setDailyRecords([]);
     setPageError("");
     setFeedback("");
     setFarmId(nextFarmId);
@@ -532,7 +612,6 @@ export default function FlockLedgerApp({
     setFarms(loadedFarms);
     setFarmApplications(applicationRows);
     setFarmBatches([]);
-    setDailyRecords([]);
     setDashboard(null);
     setFarmId((current) =>
       loadedFarms.find((farm) => farm.id === savedFarmId)?.id
@@ -618,11 +697,9 @@ export default function FlockLedgerApp({
         : "Could not load farm batches.");
     }
     if (dailyResult.status === "fulfilled") {
-      setDailyRecords(dailyResult.value);
       setDailyRefreshVersion((version) => version + 1);
     } else {
-      setDailyRecords([]);
-      errors.push(dailyResult.reason instanceof Error
+        errors.push(dailyResult.reason instanceof Error
         ? dailyResult.reason.message
         : "Could not load daily records.");
     }
@@ -714,8 +791,8 @@ export default function FlockLedgerApp({
       setFarmBatches([]);
       setFarmId("");
       setDashboard(null);
-      setDailyRecords([]);
       setAuthNotice("You have been signed out.");
+      router.replace("/login");
     } catch (error) {
       setPageError(error instanceof Error ? error.message : "Could not sign out.");
     } finally {
@@ -782,6 +859,20 @@ export default function FlockLedgerApp({
       setTeamMembers(membersResult);
       setTeamInvitations(invitationsResult);
       if (isFarmOwner) {
+        if (farmIsActive) {
+          const { data: assignmentData } = await request<{
+            data: { assignments: BatchAssignment[]; batches: AssignableBatch[] };
+          }>(`/api/farms/${encodeURIComponent(activeFarm.id)}/batch-assignments`);
+          setAssignableBatches(assignmentData.batches);
+          setBatchAssignments(Object.fromEntries(
+            assignmentData.assignments.reduce<Map<string, string[]>>((grouped, assignment) => {
+              const current = grouped.get(assignment.user_id) ?? [];
+              current.push(assignment.batch_id);
+              grouped.set(assignment.user_id, current);
+              return grouped;
+            }, new Map()),
+          ));
+        }
         const { data: delegationData } = await request<{ data: PermissionDelegation[] }>(
           `/api/farms/${encodeURIComponent(activeFarm.id)}/permission-delegations`,
         );
@@ -796,6 +887,24 @@ export default function FlockLedgerApp({
     } catch (error) {
       setTeamError(error instanceof Error ? error.message : "Could not load team details.");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveBatchAssignments(userId: string) {
+    if (!activeFarm || !isFarmOwner || !farmIsActive) return;
+    setTeamError("");
+    setTeamNotice("");
+    setBusy(true);
+    try {
+      await request(`/api/farms/${encodeURIComponent(activeFarm.id)}/batch-assignments`, {
+        method: "PUT",
+        body: JSON.stringify({ userId, batchIds: batchAssignments[userId] ?? [] }),
+      });
+      setTeamNotice("Batch assignments updated.");
+      await loadTeam();
+    } catch (error) {
+      setTeamError(error instanceof Error ? error.message : "Could not update batch assignments.");
       setBusy(false);
     }
   }
@@ -1131,21 +1240,7 @@ export default function FlockLedgerApp({
     );
   }
 
-  const selectedTabTitle = tab === "overview"
-    ? "Overview"
-    : tab === "batches"
-      ? "Flock batches"
-      : tab === "daily"
-        ? "Daily records"
-        : tab === "health"
-          ? "Health incidents"
-        : tab === "revenue"
-          ? "Revenue"
-          : tab === "audit"
-            ? "Audit history"
-            : tab === "platform"
-              ? "Platform administration"
-              : "Overview";
+  const selectedTabTitle = workspaceNavItems.find((item) => item.id === tab)?.label ?? "Overview";
 
   return (
     <main className="app-shell">
@@ -1167,15 +1262,7 @@ export default function FlockLedgerApp({
         </div>
         <nav className="side-nav" aria-label="Main navigation">
           <span className="nav-caption">WORKSPACE</span>
-          {([
-            ["overview", "Overview", "overview"],
-            ["batches", "Flock batches", "batch"],
-            ["daily", "Daily records", "daily"],
-            ...(canViewHealth ? [["health", "Health incidents", "health"] as const] : []),
-            ...(canViewSales ? [["revenue", "Revenue", "sales"] as const] : []),
-            ...(canViewAudit ? [["audit", "Audit history", "sales"] as const] : []),
-            ...(isPlatformAdmin ? [["platform", "Platform administration", "billing"] as const] : []),
-          ] as const).map(([id, label, icon]) => (
+          {workspaceNavItems.map(({ id, label, icon }) => (
             <button
               className={`nav-link ${tab === id ? "active" : ""}`}
               type="button"
@@ -1245,7 +1332,7 @@ export default function FlockLedgerApp({
                 </button>
               )}
             </div>
-            {tab === "daily" || (tab !== "revenue" && tab !== "audit" && tab !== "platform" && canCreateBatches) ? (
+            {(tab === "daily" && canViewDailyRecords) || (tab !== "revenue" && tab !== "audit" && tab !== "platform" && tab !== "daily" && canCreateBatches) ? (
               <button className="button button-primary topbar-add" type="button" disabled={!farmIsActive} onClick={() => openDialog(tab === "daily" ? "daily" : "batch")}>
                 {tab === "daily" ? "Add daily record" : "New batch"}
               </button>
@@ -1255,6 +1342,7 @@ export default function FlockLedgerApp({
               busy={busy}
               extraLinks={[
                 ...(canViewHealth ? [{ label: "Health incidents", onClick: () => navigateToTab("health") }] : []),
+                ...(canViewInventory ? [{ label: "Inventory", onClick: () => navigateToTab("inventory") }] : []),
                 ...(canViewAudit && activeFarm ? [{ label: "Audit history", onClick: () => navigateToTab("audit") }] : []),
                 ...(isPlatformAdmin ? [{ label: "Platform administration", onClick: () => navigateToTab("platform") }] : []),
               ]}
@@ -1269,7 +1357,7 @@ export default function FlockLedgerApp({
           {feedback && <div className="notice success-notice page-notice" role="status">{feedback}<button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
           {!farms.length ? (
             isPlatformAdmin && tab === "platform" ? (
-              <PlatformAdminPage />
+              <PlatformAdministratorDashboard />
             ) : <section className="welcome-card">
               <span className="welcome-icon"><Icon name="bird" /></span>
               <p className="eyebrow">{farmApplications.length ? "APPLICATION STATUS" : "A good place to begin"}</p>
@@ -1290,7 +1378,7 @@ export default function FlockLedgerApp({
             <div className="loading-card">Loading selected farm…</div>
           ) : tab === "platform" ? (
             isPlatformAdmin
-              ? <PlatformAdminPage />
+              ? <PlatformAdministratorDashboard />
               : <section className="welcome-card"><h1>Platform access is restricted</h1><p>This area is available only to platform administrators.</p></section>
           ) : !farmIsActive && tab !== "audit" ? (
             <section className="welcome-card">
@@ -1302,32 +1390,43 @@ export default function FlockLedgerApp({
                 : "This farm cannot record transactions until its status is active."}</p>
             </section>
           ) : tab === "overview" ? (
-            <Overview
-              farm={activeFarm}
-              batches={dashboard?.activeBatches ?? []}
-              activeBatchCount={dashboard?.activeBatchCount ?? 0}
-              summary={dashboard?.summary ?? null}
-              dailyRecords={dailyRecords}
-              batchNames={batchNames}
-              loading={loadingDashboard}
-              canViewFinance={canViewFinance}
-              onTabChange={navigateToTab}
-              onAddDaily={() => openDialog("daily")}
-            />
+            renderRoleDashboard(activeFarm.role, {
+              farmId: activeFarm.id,
+              farmName: activeFarm.name,
+              timezone: activeFarm.timezone,
+              currency: activeFarm.currency,
+              onTabChange: navigateToTab,
+              onAddDaily: () => openDialog("daily"),
+            })
           ) : tab === "batches" ? (
-            <BatchesPage key={farmId} farmId={farmId} initialDashboard={dashboard} loading={loadingDashboard} canCreate={canCreateBatches} canViewFinance={canViewFinance} onAdd={() => openDialog("batch")} />
+            canViewBatches
+              ? <BatchesPage key={farmId} farmId={farmId} initialDashboard={dashboard} loading={loadingDashboard} canCreate={canCreateBatches} canViewFinance={canViewFinance} onAdd={() => openDialog("batch")} />
+              : <section className="welcome-card"><h1>Batch access is restricted</h1><p>Your farm role does not include access to batch records.</p></section>
           ) : tab === "daily" ? (
-            <DailyPage key={farmId} farmId={farmId} batchNames={batchNames} refreshVersion={dailyRefreshVersion} onAdd={() => openDialog("daily")} />
+            canViewDailyRecords
+              ? <DailyPage key={farmId} farmId={farmId} batchNames={batchNames} refreshVersion={dailyRefreshVersion} onAdd={() => openDialog("daily")} />
+              : <section className="welcome-card"><h1>Daily records access is restricted</h1><p>Your farm role does not include access to production records.</p></section>
           ) : tab === "health" ? (
             canViewHealth
               ? <HealthIncidentsPage key={activeFarm.id} farmId={activeFarm.id} batches={farmBatches} canReport={canCoordinateHealth} />
               : <section className="welcome-card"><h1>Health access is restricted</h1><p>Your farm role does not include access to health records.</p></section>
+          ) : tab === "inventory" ? (
+            canViewInventory
+              ? <InventoryPage
+                key={activeFarm.id}
+                farmId={activeFarm.id}
+                canManage={canManageInventory}
+                canRequest={canRequestInventoryAdjustment}
+                canApprove={canApproveInventoryAdjustment}
+              />
+              : <section className="welcome-card"><h1>Inventory access is restricted</h1><p>Your farm role does not include access to inventory.</p></section>
           ) : tab === "revenue" ? (
             canViewSales ? (
               <RevenuePage
                 key={activeFarm.id}
                 farmId={activeFarm.id}
                 farmName={activeFarm.name}
+                role={activeFarm.role}
                 batches={farmBatches}
                 loadingBatches={loadingDashboard}
                 canCreateSales={canCreateSales}
@@ -1339,13 +1438,23 @@ export default function FlockLedgerApp({
             ) : <section className="welcome-card"><h1>Sales access is restricted</h1><p>Your farm role does not include access to sales records.</p></section>
           ) : tab === "audit" ? (
             canViewAudit
-              ? <AuditPage key={activeFarm.id} farmId={activeFarm.id} role={activeFarm.role} />
-              : <section className="welcome-card"><h1>Audit access is restricted</h1><p>Only the farm owner can view audit history.</p></section>
+              ? <AuditPage
+                key={activeFarm.id}
+                farmId={activeFarm.id}
+                role={activeFarm.role}
+                permissions={farmPermissions}
+              />
+              : <section className="welcome-card"><h1>Audit access is restricted</h1><p>Your farm role does not include audit history access.</p></section>
           ) : null}
         </div>
       </section>
 
-      <BottomTabs tab={tab} batchCount={runningBatches.length} canViewSales={canViewSales} onChange={navigateToTab} />
+      <DashboardMobileNavigation
+        tab={tab}
+        batchCount={runningBatches.length}
+        items={mobileNavItems}
+        onChange={navigateToTab}
+      />
 
       {dialog && (
         <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
@@ -1511,6 +1620,58 @@ export default function FlockLedgerApp({
                   )}
                 </section>
 
+                {isFarmOwner && teamMembers.some((member) => member.role === "attendant") && (
+                  <section className="team-section">
+                    <div className="team-section-heading"><h3>Attendant batch access</h3></div>
+                    <p className="dialog-description">Attendants can view and record production only for batches assigned by the farm owner.</p>
+                    {!farmIsActive ? (
+                      <p className="team-empty">Batch assignments can be changed while the farm is active.</p>
+                    ) : assignableBatches.length === 0 ? (
+                      <p className="team-empty">Create a running batch before assigning access.</p>
+                    ) : (
+                      <div className="team-list">
+                        {teamMembers.filter((member) => member.role === "attendant").map((member) => (
+                          <div className="team-row team-assignment-row" key={`assignment-${member.user_id}`}>
+                            <div>
+                              <strong>{member.profiles?.full_name || `Attendant ${member.user_id.slice(0, 8)}`}</strong>
+                              <small>Select the running batches this attendant may access.</small>
+                              <div className="team-delegation-options">
+                                {assignableBatches.map((batch) => (
+                                  <label key={batch.id}>
+                                    <input
+                                      type="checkbox"
+                                      checked={(batchAssignments[member.user_id] ?? []).includes(batch.id)}
+                                      onChange={(event) => setBatchAssignments((current) => {
+                                        const selected = current[member.user_id] ?? [];
+                                        return {
+                                          ...current,
+                                          [member.user_id]: event.target.checked
+                                            ? [...selected, batch.id]
+                                            : selected.filter((batchId) => batchId !== batch.id),
+                                        };
+                                      })}
+                                      disabled={busy}
+                                    />
+                                    <span>{batch.batch_code}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                            <button
+                              className="button button-secondary"
+                              type="button"
+                              onClick={() => void handleSaveBatchAssignments(member.user_id)}
+                              disabled={busy}
+                            >
+                              {busy ? "Saving…" : "Save access"}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
                 {pendingInvitations.length > 0 && (
                   <section className="team-section">
                     <div className="team-section-heading"><h3>Pending invitations</h3><span>{pendingInvitations.length}</span></div>
@@ -1618,90 +1779,3 @@ export default function FlockLedgerApp({
   );
 }
 
-function Overview({
-  farm,
-  batches,
-  activeBatchCount,
-  summary,
-  dailyRecords,
-  batchNames,
-  loading,
-  canViewFinance,
-  onTabChange,
-  onAddDaily,
-}: {
-  farm: Farm;
-  batches: Batch[];
-  activeBatchCount: number;
-  summary: FarmSummary | null;
-  dailyRecords: DailyRecord[];
-  batchNames: Map<string, string>;
-  loading: boolean;
-  canViewFinance: boolean;
-  onTabChange: (tab: Tab) => void;
-  onAddDaily: () => void;
-}) {
-  const today = todayInNairobi();
-  const todaysRecords = dailyRecords.filter((record) => record.record_date === today);
-
-  return (
-    <>
-      <div className="page-heading">
-        <div><p className="eyebrow">FARM OVERVIEW</p><h1>Good day, {farm.name}</h1><p className="page-subtitle">Here’s how your flock and farm are doing.</p></div>
-        <span className="heading-date"><span className="status-dot" />Updated for {shortDate(today)}</span>
-      </div>
-      <div className="welcome-banner">
-        <span className="banner-art"><Icon name="bird" /></span>
-        <div><p className="banner-kicker">YOUR FARM, AT A GLANCE</p><h2>{activeBatchCount ? `${activeBatchCount} active ${activeBatchCount === 1 ? "batch" : "batches"} in progress` : "Your next batch starts here"}</h2><p>{activeBatchCount ? "Keep your daily records consistent to make performance insights more useful." : "Create a batch record to start tracking flock performance."}</p></div>
-        <button className="banner-button" type="button" onClick={() => onTabChange("batches")}>View batches <span aria-hidden="true">→</span></button>
-      </div>
-      <section className="metric-grid" aria-label="Farm metrics">
-        <Metric icon="bird" label="Birds placed" value={formatNumber(summary?.birds_placed)} note={`${formatNumber(summary?.batches_recorded)} batches recorded`} tone="green" />
-        {canViewFinance && (
-          <>
-            <Metric icon="cash" label="Cash balance" value={formatKes(summary?.cash_balance_kes)} note="Opening balance + cash activity" tone="blue" />
-            <Metric icon="sales" label="Revenue recorded" value={formatKes(summary?.revenue_kes)} note={`${formatKes(summary?.accounts_receivable_kes)} outstanding · View revenue`} tone="gold" onClick={() => onTabChange("revenue")} />
-          </>
-        )}
-        <Metric icon="feed" label="Feed on hand" value={`${formatNumber(summary?.feed_stock_on_hand_kg, 1)} kg`} note={canViewFinance ? `${formatNumber(summary?.total_expenses_kes)} KES total expenses` : "Current inventory balance"} tone="lilac" />
-      </section>
-      <div className="content-grid">
-        <section className="content-card batch-card">
-          <div className="card-heading"><div><p className="eyebrow">YOUR FLOCK</p><h2>Active batches</h2></div><button className="text-button" type="button" onClick={() => onTabChange("batches")}>All batches <span aria-hidden="true">→</span></button></div>
-          {loading ? <div className="empty-inline">Loading your latest farm data…</div> : batches.length ? (
-            <div className="batch-list">
-              {batches.slice(0, 4).map((batch) => {
-                const remaining = Math.max(batch.chicks_received - batch.dead - batch.culled - batch.birds_sold, 0);
-                const survival = batch.chicks_received ? (remaining / batch.chicks_received) * 100 : 0;
-                return (
-                  <article className="batch-row" key={batch.batch_id}>
-                    <span className={`batch-type-icon ${batch.batch_type === "Broiler" ? "broiler" : "kienyeji"}`}><Icon name="bird" /></span>
-                    <div className="batch-main"><strong>{batch.batch_code}</strong><span>{batch.batch_type}{batch.house ? ` · ${batch.house}` : ""} · Day {formatNumber(batch.age_days)}</span></div>
-                    <div className="batch-progress"><div className="progress-track"><span style={{ width: `${Math.min(Math.max(survival, 0), 100)}%` }} /></div><small>{formatNumber(remaining)} birds · {formatNumber(survival, 1)}% livability</small></div>
-                    <span className="batch-chevron" aria-hidden="true">›</span>
-                  </article>
-                );
-              })}
-            </div>
-          ) : <EmptyState title="No active batches yet" detail="Add a batch to start following your flock." action="Create first batch" onClick={() => onTabChange("batches")} />}
-        </section>
-        <section className="content-card daily-card">
-          <div className="card-heading"><div><p className="eyebrow">DAILY ROUTINE</p><h2>Today’s records</h2></div><span className="today-count">{todaysRecords.length}</span></div>
-          {loading ? <div className="empty-inline">Loading records…</div> : todaysRecords.length ? (
-            <div className="today-record-list">{todaysRecords.slice(0, 4).map((record) => <div className="today-record" key={record.id}><span className="record-check">✓</span><span><strong>{batchNames.get(record.batch_id) ?? "Batch record"}</strong><small>{formatNumber(record.feed_given_kg - record.feed_left_kg, 1)} kg feed used · {record.dead + record.culled} losses</small></span><span className="record-time">{record.initials || "Logged"}</span></div>)}</div>
-          ) : <EmptyState title="Nothing logged today" detail="A quick daily entry helps build a reliable flock history." action="Add daily record" onClick={onAddDaily} />}
-        </section>
-      </div>
-      <section className="performance-strip">
-        <div className="performance-icon"><Icon name="sales" /></div>
-        <div className="performance-copy"><strong>Building a better picture of your farm</strong><p>Record weights, sales, and costs as they happen to unlock meaningful flock performance insights.</p></div>
-        <div className="performance-stat"><span>Farm timezone</span><strong>{farm.timezone || "Africa/Nairobi"}</strong></div>
-        <div className="performance-stat"><span>Reporting currency</span><strong>{farm.currency || "KES"}</strong></div>
-      </section>
-    </>
-  );
-}
-
-function EmptyState({ title, detail, action, onClick }: { title: string; detail: string; action: string; onClick: () => void }) {
-  return <div className="empty-state"><span className="empty-illustration"><Icon name="bird" /></span><strong>{title}</strong><p>{detail}</p><button className="text-button" type="button" onClick={onClick}>{action} <span aria-hidden="true">→</span></button></div>;
-}

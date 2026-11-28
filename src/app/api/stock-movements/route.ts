@@ -12,20 +12,23 @@ const createSchema = z.object({
   farmId: z.string().uuid(),
   itemId: z.string().uuid(),
   batchId: z.string().uuid().nullable().optional(),
+  movementType: z.enum(["receipt", "issue", "return", "damaged", "expired"]),
   movementDate: z.iso.date(),
-  received: z.number().min(0).default(0),
-  used: z.number().min(0).default(0),
+  quantity: z.number()
+    .positive()
+    .max(999999999.999)
+    .refine((value) => Number.isInteger(value * 1000), "Quantity supports up to three decimal places."),
   supplier: z.string().trim().max(128).nullable().optional(),
   invoiceNumber: z.string().trim().max(64).nullable().optional(),
+  lotNumber: z.string().trim().max(128).nullable().optional(),
   expiryDate: z.iso.date().nullable().optional(),
+  destination: z.string().trim().max(128).nullable().optional(),
   remarks: z.string().trim().max(2000).nullable().optional(),
-}).refine(
-  (value) => (value.received > 0) !== (value.used > 0),
-  "Enter either a receipt or usage movement, but not both.",
-);
+  requestKey: z.string().uuid(),
+});
 
 const fields =
-  "id, farm_id, item_id, batch_id, movement_date, received, used, supplier, invoice_number, expiry_date, remarks, created_at";
+  "id, farm_id, item_id, batch_id, movement_date, received, used, supplier, invoice_number, expiry_date, remarks, created_at, movement_type, lot_number, destination";
 
 export async function GET(request: NextRequest) {
   const pagination = parsePagination(request.nextUrl.searchParams);
@@ -40,6 +43,18 @@ export async function GET(request: NextRequest) {
     const supabase = await createSupabaseServerClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return apiError("Authentication required.", 401);
+    const { data: permissions, error: permissionError } = await supabase.rpc(
+      "get_my_farm_permissions",
+      { p_farm_id: parsed.data.farmId },
+    );
+    if (permissionError) {
+      if (permissionError.code === "42501") return apiError("Inventory view permission required.", 403);
+      console.error("Failed to verify stock movement access:", permissionError.code);
+      return apiError("Could not verify stock movement access.", 500);
+    }
+    if (!(permissions ?? []).includes("inventory.view")) {
+      return apiError("Inventory view permission required.", 403);
+    }
     let query = supabase.from("stock_movements").select(fields, { count: "exact" })
       .eq("farm_id", parsed.data.farmId)
       .order("movement_date", { ascending: false })
@@ -69,25 +84,42 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid stock movement.", details: parsed.error.flatten() }, { status: 400 });
   }
+  const movement = parsed.data;
   try {
     const supabase = await createSupabaseServerClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return apiError("Authentication required.", 401);
-    const movement = parsed.data;
-    const { data, error } = await supabase.from("stock_movements").insert({
-      farm_id: movement.farmId,
-      item_id: movement.itemId,
-      batch_id: movement.batchId ?? null,
-      movement_date: movement.movementDate,
-      received: movement.received,
-      used: movement.used,
-      supplier: movement.supplier ?? null,
-      invoice_number: movement.invoiceNumber ?? null,
-      expiry_date: movement.expiryDate ?? null,
-      remarks: movement.remarks ?? null,
-    }).select(fields).single();
+    const { data: permissions, error: permissionError } = await supabase.rpc(
+      "get_my_farm_permissions",
+      { p_farm_id: movement.farmId },
+    );
+    if (permissionError) {
+      if (permissionError.code === "42501") return apiError("Inventory management permission required.", 403);
+      console.error("Failed to verify inventory management access:", permissionError.code);
+      return apiError("Could not verify inventory management access.", 500);
+    }
+    if (!(permissions ?? []).includes("inventory.manage")) {
+      return apiError("Inventory management permission required.", 403);
+    }
+    const { data, error } = await supabase.rpc("record_inventory_movement", {
+      p_farm_id: movement.farmId,
+      p_item_id: movement.itemId,
+      p_batch_id: movement.batchId ?? null,
+      p_movement_type: movement.movementType,
+      p_movement_date: movement.movementDate,
+      p_quantity: movement.quantity,
+      p_supplier: movement.supplier ?? null,
+      p_invoice_number: movement.invoiceNumber ?? null,
+      p_lot_number: movement.lotNumber ?? null,
+      p_expiry_date: movement.expiryDate ?? null,
+      p_destination: movement.destination ?? null,
+      p_remarks: movement.remarks ?? null,
+      p_request_key: movement.requestKey,
+    });
     if (error) {
-      if (error.code === "42501") return apiError("You cannot record stock movements for this farm.", 403);
+      if (error.code === "42501") return apiError("You cannot manage inventory for this farm.", 403);
+      if (error.code === "22023") return apiError(error.message, 400);
+      if (error.code === "23503") return apiError("The item or batch does not match this farm.", 400);
       if (error.code === "P0001") return apiError(error.message, 409);
       console.error("Failed to create stock movement:", error.code);
       return apiError("Could not create stock movement.", 500);

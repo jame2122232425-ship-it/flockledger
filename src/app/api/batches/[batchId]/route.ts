@@ -30,6 +30,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
       console.error("Failed to load batch permissions:", permissionsError.code);
       return apiError("Could not load batch details.", 500);
     }
+    const canViewBatches = (permissions ?? []).includes("batches.view")
+      || (permissions ?? []).includes("batches.view.assigned");
+    if (!canViewBatches) return apiError("Batch view permission required.", 403);
     const canViewFinance = (permissions ?? []).includes("finance.view");
     const [batchResult, performanceResult] = await Promise.all([
       supabase.from("batches")

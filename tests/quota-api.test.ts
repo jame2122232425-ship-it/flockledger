@@ -7,6 +7,12 @@ const mocks = vi.hoisted(() => ({
     eq: vi.fn(),
     maybeSingle: vi.fn(),
   },
+  batchQuery: {
+    select: vi.fn(),
+    eq: vi.fn(),
+    order: vi.fn(),
+    range: vi.fn(),
+  },
   supabase: {
     auth: { getUser: vi.fn() },
     rpc: vi.fn(),
@@ -31,7 +37,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createSupabaseAdminClient: vi.fn(() => mocks.admin),
 }));
 
-import { POST as createBatch } from "@/app/api/batches/route";
+import { GET as listBatches, POST as createBatch } from "@/app/api/batches/route";
 import { POST as createInvitation } from "@/app/api/farms/[farmId]/invitations/route";
 import { POST as addFarmMember } from "@/app/api/farms/[farmId]/members/route";
 import { GET as getSubscriptionPlans } from "@/app/api/subscription-plans/route";
@@ -55,6 +61,10 @@ function batchRequest() {
       chicksReceived: 100,
     }),
   });
+}
+
+function batchListRequest() {
+  return new NextRequest(`https://flockledger.test/api/batches?farmId=${farmId}`);
 }
 
 function invitationRequest() {
@@ -84,13 +94,27 @@ beforeEach(() => {
     data: { role: "owner" },
     error: null,
   });
+  mocks.batchQuery.select.mockReturnThis();
+  mocks.batchQuery.eq.mockReturnThis();
+  mocks.batchQuery.order.mockReturnThis();
+  mocks.batchQuery.range.mockResolvedValue({
+    data: [{ id: "66666666-6666-4666-8666-666666666666" }],
+    error: null,
+    count: 1,
+  });
   mocks.supabase.auth.getUser.mockResolvedValue({
     data: { user: { id: authUserId } },
     error: null,
   });
-  mocks.supabase.from.mockReturnValue(mocks.membershipQuery);
+  mocks.supabase.from.mockImplementation((table: string) =>
+    table === "batches" ? mocks.batchQuery : mocks.membershipQuery,
+  );
   mocks.supabase.rpc.mockImplementation(async (name: string) => {
     if (name === "check_auth_attempt") return { data: true, error: null };
+    if (name === "get_my_farm_permissions") {
+      return { data: ["batches.view"], error: null };
+    }
+    if (name === "has_farm_permission") return { data: true, error: null };
     if (name === "reserve_farm_staff_seat") {
       return {
         data: {
@@ -135,6 +159,27 @@ afterEach(() => {
 });
 
 describe("quota-protected API writes", () => {
+  it("denies batch listing without batches.view", async () => {
+    mocks.supabase.rpc.mockResolvedValueOnce({ data: [], error: null });
+
+    const response = await listBatches(batchListRequest());
+
+    expect(response.status).toBe(403);
+    expect(mocks.supabase.from).not.toHaveBeenCalled();
+  });
+
+  it("lists batches when the permission check succeeds", async () => {
+    const response = await listBatches(batchListRequest());
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.data).toHaveLength(1);
+    expect(mocks.supabase.rpc).toHaveBeenCalledWith(
+      "get_my_farm_permissions",
+      { p_farm_id: farmId },
+    );
+  });
+
   it("allows an authorized batch write when the quota RPC succeeds", async () => {
     mocks.supabase.rpc.mockResolvedValue({
       data: { id: "66666666-6666-4666-8666-666666666666" },

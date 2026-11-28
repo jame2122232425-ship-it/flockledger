@@ -9,6 +9,7 @@ type EditableResource = {
   table: string;
   fields: string;
   deletable?: boolean;
+  deletionMessage?: string;
   editableFields: Record<string, FieldRule>;
 };
 
@@ -107,26 +108,30 @@ export const editableResources: Record<string, EditableResource> = {
   },
   inventory: {
     table: "inventory_items",
-    fields: "id, farm_id, name, item_type, unit, reorder_level, expiry_date, created_at",
+    fields: "id, farm_id, name, item_type, category, unit, reorder_level, minimum_stock_level, sku, description, preferred_supplier, storage_instructions, manufacturer, expiry_date, is_active, created_at",
+    deletable: false,
+    deletionMessage: "Inventory items cannot be deleted; deactivate them to preserve stock history.",
     editableFields: {
       name: requiredText("name", 128),
       itemType: requiredText("item_type", 64),
+      category: field("category", z.enum([
+        "feed",
+        "medicine_vaccine",
+        "vitamin_supplement",
+        "disinfectant_cleaning",
+        "equipment_tools",
+        "packaging_miscellaneous",
+      ]).nullable()),
       unit: requiredText("unit", 32),
       reorderLevel: number("reorder_level"),
+      minimumStockLevel: number("minimum_stock_level"),
+      sku: text("sku", 64),
+      description: text("description", 2000),
+      preferredSupplier: text("preferred_supplier", 128),
+      storageInstructions: text("storage_instructions", 1000),
+      manufacturer: text("manufacturer", 128),
       expiryDate: nullableDate("expiry_date"),
-    },
-  },
-  "stock-movements": {
-    table: "stock_movements",
-    fields: "id, farm_id, item_id, batch_id, movement_date, received, used, supplier, invoice_number, expiry_date, remarks, created_at",
-    editableFields: {
-      movementDate: date("movement_date"),
-      received: number("received"),
-      used: number("used"),
-      supplier: text("supplier", 128),
-      invoiceNumber: text("invoice_number", 64),
-      expiryDate: nullableDate("expiry_date"),
-      remarks: text("remarks", 2000),
+      isActive: boolean("is_active"),
     },
   },
   assets: {
