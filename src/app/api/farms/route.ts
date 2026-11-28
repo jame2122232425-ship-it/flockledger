@@ -74,6 +74,18 @@ export async function POST(request: NextRequest) {
     } = await supabase.auth.getUser();
     if (authError || !user) return apiError("Authentication required.", 401);
 
+    const { data: memberships, error: membershipError } = await supabase
+      .from("farm_memberships")
+      .select("role")
+      .eq("user_id", user.id);
+    if (membershipError) {
+      console.error("Failed to verify farm creation access:", membershipError.code);
+      return apiError("Could not verify farm access.", 500);
+    }
+    if (memberships?.length && !memberships.some((membership) => membership.role === "owner")) {
+      return apiError("Only a farm owner can create or add another farm.", 403);
+    }
+
     const { data: application, error } = await supabase.rpc("start_farm_application", {
       p_farm_name: parsedBody.data.name,
       p_opening_cash_balance_kes: parsedBody.data.openingCashBalanceKes,

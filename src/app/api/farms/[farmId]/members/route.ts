@@ -90,7 +90,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       p_role: parsed.data.role,
     });
     if (error) {
-      if (error.code === "42501") return apiError("Only farm owners can change member roles.", 403);
+      if (error.code === "42501") return apiError("You do not have permission to assign this farm role.", 403);
       if (error.message === "STAFF_SEAT_QUOTA_EXCEEDED") {
         return apiError("The additional staff limit for this farm has been reached. Remove a staff member or change plans before assigning this role.", 409);
       }

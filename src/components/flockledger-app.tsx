@@ -20,7 +20,6 @@ import {
   VeterinarianDashboard,
   type RoleViewProps,
 } from "@/components/dashboards/role-views";
-import { RoleDashboard } from "@/components/dashboards/role-dashboard";
 import { RequestError, request } from "@/lib/client/request";
 import { shortDate, todayInNairobi } from "@/lib/format";
 import { getWorkspaceRedirectHref } from "@/lib/workspace-navigation";
@@ -103,7 +102,7 @@ function renderRoleDashboard(role: string, props: RoleViewProps) {
     case "inventory_officer":
       return <InventoryOfficerDashboard {...props} />;
     default:
-      return <RoleDashboard role="owner" {...props} />;
+      return <section className="welcome-card"><h1>Workspace access is unavailable</h1><p>This farm role is not recognized. Contact a farm owner for help.</p></section>;
   }
 }
 
@@ -181,12 +180,14 @@ function FarmPicker({
   farms,
   selectedFarmId,
   compact = false,
+  canAddFarm,
   onSelect,
   onAddFarm,
 }: {
   farms: Farm[];
   selectedFarmId: string;
   compact?: boolean;
+  canAddFarm: boolean;
   onSelect: (farmId: string) => void;
   onAddFarm: () => void;
 }) {
@@ -254,17 +255,19 @@ function FarmPicker({
               {farm.id === selectedFarmId && <span className="farm-dropdown-check" aria-hidden="true">✓</span>}
             </button>
           ))}
-          <div className="farm-dropdown-divider" />
-          <button
-            className="farm-dropdown-add"
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onAddFarm();
-            }}
-          >
-            <span>Add new farm</span>
-          </button>
+          {canAddFarm && <>
+            <div className="farm-dropdown-divider" />
+            <button
+              className="farm-dropdown-add"
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onAddFarm();
+              }}
+            >
+              <span>Add new farm</span>
+            </button>
+          </>}
         </div>
       )}
     </div>
@@ -287,6 +290,7 @@ export default function FlockLedgerApp({
   const [authNotice, setAuthNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [farms, setFarms] = useState<Farm[]>([]);
+  const [farmListLoaded, setFarmListLoaded] = useState(false);
   const [farmApplications, setFarmApplications] = useState<FarmApplication[]>([]);
   const [farmBatches, setFarmBatches] = useState<FarmBatch[]>([]);
   const [farmId, setFarmId] = useState("");
@@ -448,6 +452,8 @@ export default function FlockLedgerApp({
   const farmIsActive = activeFarm?.lifecycle_status === "active";
   const notifications = useNotifications(farmId, authenticated === true && Boolean(activeFarm));
   const isFarmOwner = activeFarm?.role === "owner";
+  const canRegisterFarm = authenticated === true && farmListLoaded
+    && (farms.length === 0 || farms.some((farm) => farm.role === "owner"));
   const farmPermissions = farmPermissionState?.farmId === farmId ? farmPermissionState.permissions : [];
   const hasPermission = (permission: string) => isFarmOwner || farmPermissions.includes(permission);
   const canViewAudit = isFarmOwner || farmPermissions.some((permission) => permission.startsWith("audit.view."));
@@ -474,7 +480,7 @@ export default function FlockLedgerApp({
     ...farmBatches.map((batch) => [batch.id, batch.batch_code] as const),
   ]), [batches, farmBatches]);
 
-  const workspaceRole = activeFarm?.role ?? "owner";
+  const workspaceRole = activeFarm?.role ?? "member";
   const workspaceNavItems: WorkspaceNavItem[] = [
     {
       id: "overview",
@@ -562,7 +568,7 @@ export default function FlockLedgerApp({
     setFarmError("");
     setTeamError("");
     setTeamNotice("");
-    if (nextDialog === "farm" && activeFarm && activeFarm.role !== "owner") {
+    if (nextDialog === "farm" && !canRegisterFarm) {
       setFeedback("Only a farm owner can create or add another farm.");
       return;
     }
@@ -592,9 +598,11 @@ export default function FlockLedgerApp({
     setPageError("");
     setFeedback("");
     setFarmId(nextFarmId);
+    navigateToTab("overview");
   }
 
   const loadFarms = useCallback(async (preferredFarmId?: string) => {
+    setFarmListLoaded(false);
     setLoadingDashboard(true);
     await request<{ data: { accepted: number } }>("/api/invitations/accept", { method: "POST" }).catch(() => undefined);
     const [farmRows, applicationRows] = await Promise.all([
@@ -605,6 +613,7 @@ export default function FlockLedgerApp({
     const savedFarmId = preferredFarmId ?? window.localStorage.getItem(ACTIVE_FARM_STORAGE_KEY);
     setFarms(loadedFarms);
     setFarmApplications(applicationRows);
+    setFarmListLoaded(true);
     setFarmBatches([]);
     setDashboard(null);
     setFarmId((current) =>
@@ -632,6 +641,7 @@ export default function FlockLedgerApp({
         const savedFarmId = window.localStorage.getItem(ACTIVE_FARM_STORAGE_KEY);
         setFarms(loadedFarms);
         setFarmApplications(applicationRows);
+        setFarmListLoaded(true);
         setFarmId(
           loadedFarms.find((farm) => farm.id === savedFarmId)?.id
           ?? loadedFarms[0]?.id
@@ -782,6 +792,7 @@ export default function FlockLedgerApp({
       await request("/api/auth/sign-out", { method: "POST" });
       setAuthenticated(false);
       setFarms([]);
+      setFarmListLoaded(false);
       setFarmBatches([]);
       setFarmId("");
       setDashboard(null);
@@ -796,7 +807,7 @@ export default function FlockLedgerApp({
 
   async function handleFarmCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (activeFarm && activeFarm.role !== "owner") {
+    if (!canRegisterFarm) {
       setFarmError("Only a farm owner can create or add another farm.");
       return;
     }
@@ -1221,9 +1232,9 @@ export default function FlockLedgerApp({
         <div className="farm-picker-wrap">
           <span className="nav-caption">YOUR FARM</span>
           {farms.length > 0 ? (
-            <FarmPicker farms={farms} selectedFarmId={farmId} onSelect={handleFarmSelection} onAddFarm={() => openDialog("farm")} />
+            <FarmPicker farms={farms} selectedFarmId={farmId} canAddFarm={canRegisterFarm} onSelect={handleFarmSelection} onAddFarm={() => openDialog("farm")} />
           ) : (
-            <button className="farm-picker add-farm-picker" type="button" onClick={() => openDialog("farm")}>
+            canRegisterFarm && <button className="farm-picker add-farm-picker" type="button" onClick={() => openDialog("farm")}>
               <span>Register new farm</span>
             </button>
           )}
@@ -1299,9 +1310,9 @@ export default function FlockLedgerApp({
             </button>
             <div className="topbar-farm-picker">
               {farms.length > 0 ? (
-                <FarmPicker farms={farms} selectedFarmId={farmId} onSelect={handleFarmSelection} onAddFarm={() => openDialog("farm")} />
+                <FarmPicker farms={farms} selectedFarmId={farmId} canAddFarm={canRegisterFarm} onSelect={handleFarmSelection} onAddFarm={() => openDialog("farm")} />
               ) : (
-                <button className="farm-picker add-farm-picker" type="button" onClick={() => openDialog("farm")}>
+                canRegisterFarm && <button className="farm-picker add-farm-picker" type="button" onClick={() => openDialog("farm")}>
                   <span>Register new farm</span>
                 </button>
               )}
@@ -1330,7 +1341,18 @@ export default function FlockLedgerApp({
         <div className="page-content">
           {pageError && <div className="notice error-notice page-notice" role="alert">{pageError}<button type="button" aria-label="Dismiss error" onClick={() => setPageError("")}>×</button></div>}
           {feedback && <div className="notice success-notice page-notice" role="status">{feedback}<button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
-          {!farms.length ? (
+          {!farmListLoaded ? (
+            <section className="welcome-card" aria-live="polite">
+              <p className="eyebrow">FARM ACCESS</p>
+              <h1>Could not verify your farm access</h1>
+              <p>Load your farm memberships again before opening workspace controls.</p>
+              {pageError && <p className="inline-error" role="alert">{pageError}</p>}
+              <button className="button button-primary" type="button" onClick={() => {
+                setPageError("");
+                void loadFarms().catch((error: unknown) => setPageError(error instanceof Error ? error.message : "Could not load your farms."));
+              }}>Retry</button>
+            </section>
+          ) : !farms.length ? (
             isPlatformAdmin && tab === "platform" ? (
               <PlatformAdministratorDashboard />
             ) : <section className="welcome-card">
@@ -1346,7 +1368,7 @@ export default function FlockLedgerApp({
                   {application.decision_reason && <p>{application.decision_reason}</p>}
                 </div>
               ))}
-              <button className="button button-primary" type="button" onClick={() => openDialog("farm")}>Submit another application</button>
+              {canRegisterFarm && <button className="button button-primary" type="button" onClick={() => openDialog("farm")}>Submit another application</button>}
               {farmError && <p className="inline-error" role="alert">{farmError}</p>}
             </section>
           ) : !activeFarm ? (
@@ -1446,7 +1468,7 @@ export default function FlockLedgerApp({
         onChange={navigateToTab}
       />
 
-      {dialog && (
+      {dialog && (dialog !== "farm" || canRegisterFarm) && (
         <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
           <section
             ref={dialogCardRef}
@@ -1650,7 +1672,7 @@ export default function FlockLedgerApp({
                     )}
                 </section>
               </div>
-            ) : dialog === "farm" ? (
+            ) : dialog === "farm" && canRegisterFarm ? (
               <form className="form-stack dialog-form" onSubmit={handleFarmCreate} onChange={() => { farmApplicationIdempotencyKey.current = null; }}>
                 <p className="dialog-description">Farm access is enabled after a platform administrator reviews your application.</p>
                 <label>Farm name<input name="farmName" required autoFocus maxLength={128} placeholder="e.g. Green Valley Poultry" /></label>
