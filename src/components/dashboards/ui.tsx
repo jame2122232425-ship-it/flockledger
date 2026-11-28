@@ -315,15 +315,16 @@ export function DataTable({
 }
 
 export function RecentActivity({ activity, onTabChange }: { activity: DashboardActivity[]; onTabChange?: (tab: DashboardTab) => void }) {
+  const latestActivity = activity.slice(0, 5);
   return (
     <section className="dash-card" id="recent-activity">
       <div className="dash-card-heading">
         <div><p className="eyebrow">ACTIVITY</p><h2>Recent activity</h2></div>
-        <span className="dash-count">{activity.length}</span>
+        <span className="dash-count">{latestActivity.length}</span>
       </div>
-      {activity.length ? (
+      {latestActivity.length ? (
         <ul className="dash-activity">
-          {activity.map((item) => (
+          {latestActivity.map((item) => (
             <li key={item.id}>
               <span className="dash-activity-dot" aria-hidden="true" />
               <span><strong>{item.title}</strong>{item.detail ? <small>{item.detail}</small> : null}</span>

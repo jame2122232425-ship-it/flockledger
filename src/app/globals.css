@@ -2709,3 +2709,17 @@ main.app-shell .page-content .revenue-workspace .revenue-summary-grid-single .me
   .batch-detail-overview { grid-template-columns: 1fr; }
   .batch-detail-status-block { grid-template-columns: auto 1fr; align-items: center; }
 }
+
+/* Keep large owner currency values on one line inside the compact KPI row. */
+.dash-kpi-card { overflow: hidden; }
+.dash-kpi-value { max-width: 100%; white-space: nowrap; overflow-wrap: normal; font-size: clamp(14px, 1.35vw, 19px); letter-spacing: -.035em; }
+@media (max-width: 1100px) {
+  .dash-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .dash-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .dash-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-kpi-value { font-size: clamp(15px, 4vw, 18px); }
+}
