@@ -95,22 +95,3 @@ export function LandingHeroFootnote() {
     </p>
   );
 }
-
-export function LandingCta() {
-  const { authenticated } = useContext(LandingSessionContext);
-
-  return (
-    <div className="landing-container landing-cta-inner">
-      <div>
-        <p>{authenticated ? "Welcome back." : "Your birds are growing."}</p>
-        <h2>{authenticated ? "Continue where you left off." : "Your records should be too."}</h2>
-      </div>
-      <a
-        className="landing-button landing-button-amber landing-button-large"
-        href={authenticated ? "/app" : "/signup"}
-      >
-        {authenticated ? "Go to Dashboard" : "Start Your First Batch Today"}
-      </a>
-    </div>
-  );
-}

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import {
-  LandingCta,
   LandingHeroActions,
   LandingHeroFootnote,
   LandingNavActions,
@@ -190,10 +189,6 @@ export default function Home() {
             ))}
           </div>
         </div>
-      </section>
-
-      <section className="landing-cta">
-        <LandingCta />
       </section>
 
       <footer className="landing-footer">
