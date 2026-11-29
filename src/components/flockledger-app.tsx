@@ -40,9 +40,17 @@ const DailyPage = dynamic(
   () => import("@/components/farm-list-pages").then((module) => module.DailyPage),
   { loading: () => <div className="empty-inline">Loading daily records…</div> },
 );
+const GrowthRecordsPage = dynamic(
+  () => import("@/components/growth-records-page").then((module) => module.GrowthRecordsPage),
+  { loading: () => <div className="empty-inline">Loading flock growth records…</div> },
+);
 const RevenuePage = dynamic(
   () => import("@/components/revenue-page").then((module) => module.RevenuePage),
   { loading: () => <div className="empty-inline">Loading revenue ledger…</div> },
+);
+const CashbookPage = dynamic(
+  () => import("@/components/cashbook-page").then((module) => module.CashbookPage),
+  { loading: () => <div className="empty-inline">Loading cashbook…</div> },
 );
 const AuditPage = dynamic(
   () => import("@/components/audit-page").then((module) => module.AuditPage),
@@ -128,8 +136,8 @@ function subscribeToTabChanges(onChange: () => void) {
 
 function getTabFromLocation(): Tab {
   const tab = new URLSearchParams(window.location.search).get("tab");
-  return tab === "batches" || tab === "daily" || tab === "health" || tab === "inventory"
-    || tab === "revenue" || tab === "audit" || tab === "platform" || tab === "assignments" || tab === "notifications"
+  return tab === "batches" || tab === "daily" || tab === "performance" || tab === "health" || tab === "inventory"
+    || tab === "revenue" || tab === "cashbook" || tab === "audit" || tab === "platform" || tab === "assignments" || tab === "notifications"
     ? tab
     : "overview";
 }
@@ -293,6 +301,7 @@ export default function FlockLedgerApp({
   const [farmListLoaded, setFarmListLoaded] = useState(false);
   const [farmApplications, setFarmApplications] = useState<FarmApplication[]>([]);
   const [farmBatches, setFarmBatches] = useState<FarmBatch[]>([]);
+  const [focusedBatchId, setFocusedBatchId] = useState("");
   const [farmId, setFarmId] = useState("");
   const [farmError, setFarmError] = useState("");
   const [teamMembers, setTeamMembers] = useState<Array<{ user_id: string; role: string; created_at: string; profiles?: { full_name: string | null } | null }>>([]);
@@ -462,6 +471,7 @@ export default function FlockLedgerApp({
   const canAssignRoles = farmIsActive && hasPermission("staff.assign_roles");
   const canEditRecords = farmIsActive && hasPermission("production.record");
   const canCreateBatches = farmIsActive && hasPermission("batches.create");
+  const canCloseBatches = farmIsActive && hasPermission("batches.close");
   const canViewFinance = hasPermission("finance.view");
   const canViewSales = hasPermission("sales.view") || canViewFinance;
   const canViewBatches = hasPermission("batches.view") || hasPermission("batches.view.assigned");
@@ -474,6 +484,8 @@ export default function FlockLedgerApp({
   const canRecordPayments = farmIsActive && hasPermission("finance.payments.record");
   const canViewHealth = hasPermission("health.view") || hasPermission("health.coordinate");
   const canCoordinateHealth = farmIsActive && hasPermission("health.coordinate");
+  const canRecordClinical = farmIsActive
+    && (isFarmOwner || activeFarm?.role === "veterinarian" && hasPermission("health.record"));
   const pendingInvitations = teamInvitations.filter((invitation) => invitation.status === "pending");
   const batchNames = useMemo(() => new Map([
     ...batches.map((batch) => [batch.batch_id, batch.batch_code] as const),
@@ -489,12 +501,14 @@ export default function FlockLedgerApp({
     },
     ...(canViewBatches ? [{ id: "batches" as const, label: workspaceRole === "attendant" ? "My batches" : "Flock batches", icon: "batch" as const }] : []),
     ...(canViewDailyRecords ? [{ id: "daily" as const, label: workspaceRole === "attendant" ? "Daily log" : "Daily records", icon: "daily" as const }] : []),
+    ...(canViewDailyRecords ? [{ id: "performance" as const, label: "Weights & brooding", icon: "feed" as const }] : []),
     ...(canViewHealth ? [{ id: "health" as const, label: workspaceRole === "veterinarian" ? "Clinical & biosecurity" : "Health incidents", icon: "health" as const }] : []),
     ...(canViewInventory ? [{ id: "inventory" as const, label: workspaceRole === "inventory_officer" ? "Stock control" : "Inventory", icon: "feed" as const }] : []),
     ...(canViewSales ? [{ id: "revenue" as const, label: workspaceRole === "accountant" ? "Revenue & receipts" : workspaceRole === "manager" ? "Sales activity" : "Revenue & cash", icon: "sales" as const }] : []),
+    ...(canViewFinance ? [{ id: "cashbook" as const, label: "Cashbook", icon: "cash" as const }] : []),
     ...(canViewAudit ? [{ id: "audit" as const, label: workspaceRole === "accountant" ? "Financial audit" : "Audit history", icon: "sales" as const }] : []),
     { id: "notifications", label: "Notifications", icon: "notification" },
-    ...(isPlatformAdmin ? [{ id: "platform" as const, label: "Platform administration", icon: "billing" as const }] : []),
+    ...(isPlatformAdmin ? [{ id: "platform" as const, label: "Platform administration", icon: "overview" as const }] : []),
   ];
   const mobileTabOrder: AppTab[] = workspaceRole === "attendant"
     ? ["overview", "batches", "daily", "health"]
@@ -1218,7 +1232,7 @@ export default function FlockLedgerApp({
   function openNotification(notification: FarmNotification) {
     if (!notification.read_at) void notifications.markRead(notification.id);
     const targetTab = new URL(notification.href, window.location.origin).searchParams.get("tab");
-    const allowedTabs: AppTab[] = ["overview", "batches", "daily", "health", "inventory", "revenue", "audit", "notifications"];
+    const allowedTabs: AppTab[] = ["overview", "batches", "daily", "performance", "health", "inventory", "revenue", "cashbook", "audit", "notifications"];
     navigateToTab(targetTab && allowedTabs.includes(targetTab as AppTab) ? targetTab as AppTab : "notifications");
   }
 
@@ -1317,7 +1331,7 @@ export default function FlockLedgerApp({
                 </button>
               )}
             </div>
-            {(tab === "daily" && canViewDailyRecords) || (tab !== "revenue" && tab !== "audit" && tab !== "platform" && tab !== "assignments" && tab !== "daily" && canCreateBatches) ? (
+            {(tab === "daily" && canEditRecords) || (tab !== "revenue" && tab !== "cashbook" && tab !== "performance" && tab !== "audit" && tab !== "platform" && tab !== "assignments" && tab !== "daily" && canCreateBatches) ? (
               <button className="button button-primary topbar-add" type="button" disabled={!farmIsActive} onClick={() => openDialog(tab === "daily" ? "daily" : "batch")}>
                 {tab === "daily" ? "Add daily record" : "New batch"}
               </button>
@@ -1328,7 +1342,9 @@ export default function FlockLedgerApp({
               extraLinks={[
                 { label: `Notifications${notifications.unreadCount > 0 ? ` (${notifications.unreadCount})` : ""}`, onClick: () => navigateToTab("notifications") },
                 ...(canViewHealth ? [{ label: "Health incidents", onClick: () => navigateToTab("health") }] : []),
+                ...(canViewDailyRecords ? [{ label: "Weights & brooding", onClick: () => navigateToTab("performance") }] : []),
                 ...(canViewInventory ? [{ label: "Inventory", onClick: () => navigateToTab("inventory") }] : []),
+                ...(canViewFinance ? [{ label: "Cashbook", onClick: () => navigateToTab("cashbook") }] : []),
                 ...(canViewAudit && activeFarm ? [{ label: "Audit history", onClick: () => navigateToTab("audit") }] : []),
                 ...(isPlatformAdmin ? [{ label: "Platform administration", onClick: () => navigateToTab("platform") }] : []),
               ]}
@@ -1408,19 +1424,23 @@ export default function FlockLedgerApp({
             })
           ) : tab === "assignments" ? (
             isFarmOwner
-              ? <BatchAssignmentsPage key={activeFarm.id} farmId={activeFarm.id} onBack={() => { navigateToTab("overview"); openDialog("team"); void loadTeam(); }} />
+              ? <BatchAssignmentsPage key={activeFarm.id} farmId={activeFarm.id} focusedBatchId={focusedBatchId} onBack={() => { navigateToTab("overview"); openDialog("team"); void loadTeam(); }} />
               : <section className="welcome-card"><h1>Batch assignments are restricted</h1><p>Only a farm owner can assign batches to attendants.</p></section>
           ) : tab === "batches" ? (
             canViewBatches
-              ? <BatchesPage key={farmId} farmId={farmId} initialDashboard={dashboard} loading={loadingDashboard} canCreate={canCreateBatches} canViewFinance={canViewFinance} onAdd={() => openDialog("batch")} />
+              ? <BatchesPage key={farmId} farmId={farmId} initialDashboard={dashboard} loading={loadingDashboard} canCreate={canCreateBatches} canEdit={farmIsActive && hasPermission("batches.update")} canClose={canCloseBatches} canViewFinance={canViewFinance} onViewRecords={canViewDailyRecords ? (batchId) => { setFocusedBatchId(batchId); setDailyBatchId(batchId); navigateToTab("daily"); } : undefined} onAssignStaff={isFarmOwner ? (batchId) => { setFocusedBatchId(batchId); navigateToTab("assignments"); } : undefined} onAdd={() => openDialog("batch")} />
               : <section className="welcome-card"><h1>Batch access is restricted</h1><p>Your farm role does not include access to batch records.</p></section>
           ) : tab === "daily" ? (
             canViewDailyRecords
-              ? <DailyPage key={farmId} farmId={farmId} batchNames={batchNames} refreshVersion={dailyRefreshVersion} onAdd={() => openDialog("daily")} />
+              ? <DailyPage key={`${farmId}:${focusedBatchId}`} farmId={farmId} batchNames={batchNames} initialBatchId={focusedBatchId} refreshVersion={dailyRefreshVersion} canRecord={canEditRecords} onAdd={() => openDialog("daily")} />
               : <section className="welcome-card"><h1>Daily records access is restricted</h1><p>Your farm role does not include access to production records.</p></section>
+          ) : tab === "performance" ? (
+            canViewDailyRecords
+              ? <GrowthRecordsPage key={farmId} farmId={farmId} batches={farmBatches} canRecord={canEditRecords} />
+              : <section className="welcome-card"><h1>Flock records access is restricted</h1><p>Your farm role does not include access to production records.</p></section>
           ) : tab === "health" ? (
             canViewHealth
-              ? <HealthIncidentsPage key={activeFarm.id} farmId={activeFarm.id} batches={farmBatches} canReport={canCoordinateHealth} />
+              ? <HealthIncidentsPage key={activeFarm.id} farmId={activeFarm.id} batches={farmBatches} canReport={canCoordinateHealth} canRecordClinical={canRecordClinical} />
               : <section className="welcome-card"><h1>Health access is restricted</h1><p>Your farm role does not include access to health records.</p></section>
           ) : tab === "inventory" ? (
             canViewInventory
@@ -1430,6 +1450,7 @@ export default function FlockLedgerApp({
                 canManage={canManageInventory}
                 canRequest={canRequestInventoryAdjustment}
                 canApprove={canApproveInventoryAdjustment}
+                batches={farmBatches}
               />
               : <section className="welcome-card"><h1>Inventory access is restricted</h1><p>Your farm role does not include access to inventory.</p></section>
           ) : tab === "revenue" ? (
@@ -1448,6 +1469,10 @@ export default function FlockLedgerApp({
                 onFeedback={setFeedback}
               />
             ) : <section className="welcome-card"><h1>Sales access is restricted</h1><p>Your farm role does not include access to sales records.</p></section>
+          ) : tab === "cashbook" ? (
+            canViewFinance && activeFarm
+              ? <CashbookPage key={activeFarm.id} farmId={activeFarm.id} batches={farmBatches} canCreate={farmIsActive && hasPermission("finance.cashbook.create")} />
+              : <section className="welcome-card"><h1>Cashbook access is restricted</h1><p>Your farm role does not include access to financial records.</p></section>
           ) : tab === "audit" ? (
             canViewAudit
               ? <AuditPage

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { request } from "@/lib/client/request";
 import { formatNumber, shortDate, todayInNairobi } from "@/lib/format";
+import type { FarmBatch } from "@/lib/farm/types";
 
 type InventoryLot = {
   lot_number: string;
@@ -36,6 +37,7 @@ type InventoryItem = {
 type InventoryMovement = {
   id: string;
   item_id: string;
+  batch_id: string | null;
   movement_date: string;
   received: number;
   used: number;
@@ -88,11 +90,13 @@ export function InventoryPage({
   canManage,
   canRequest,
   canApprove,
+  batches = [],
 }: {
   farmId: string;
   canManage: boolean;
   canRequest: boolean;
   canApprove: boolean;
+  batches?: FarmBatch[];
 }) {
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
@@ -194,6 +198,7 @@ export function InventoryPage({
     const payload = {
       farmId,
       itemId: String(form.get("itemId") ?? ""),
+      batchId: String(form.get("batchId") ?? "") || null,
       movementType: String(form.get("movementType") ?? "receipt"),
       movementDate: String(form.get("movementDate") ?? ""),
       quantity: Number(form.get("quantity") ?? 0),
@@ -298,6 +303,7 @@ export function InventoryPage({
 
   const adjustmentItem = items.find((item) => item.item_id === adjustmentItemId);
   const movementItem = items.find((item) => item.item_id === movementItemId);
+  const batchNames = new Map(batches.map((batch) => [batch.id, batch.batch_code] as const));
   const adjustmentLots = adjustmentItem?.lots ?? [];
   const movementLots = movementItem?.lots ?? [];
   const filteredItems = items.filter((item) =>
@@ -396,6 +402,17 @@ export function InventoryPage({
                   </label>
                   <label>Date<input name="movementDate" type="date" defaultValue={todayInNairobi()} required /></label>
                   <label>Quantity<input name="quantity" type="number" min="0.001" max="999999999.999" step="0.001" required /></label>
+                  {!["receipt", "expired"].includes(movementType) && (
+                    <label>
+                      Link to batch (optional)
+                      <select name="batchId" defaultValue="">
+                        <option value="">Farm-wide / not assigned</option>
+                        {batches.filter((batch) => batch.status === "running").map((batch) => (
+                          <option key={batch.id} value={batch.id}>{batch.batch_code}{batch.house ? ` · ${batch.house}` : ""}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label>
                     Lot number
                     <input
@@ -545,7 +562,7 @@ export function InventoryPage({
                         <td><strong>{itemNames.get(movement.item_id) ?? "Inventory item"}</strong><small>{movement.lot_number ? `Lot ${movement.lot_number}` : "No lot recorded"}</small></td>
                         <td>{label}</td>
                         <td className={isReceipt ? "inventory-quantity-in" : "inventory-quantity-out"}>{isReceipt ? "+" : "−"}{formatNumber(quantity, 3)}</td>
-                        <td>{movement.supplier ?? movement.destination ?? movement.remarks ?? "—"}</td>
+                        <td>{movement.batch_id ? `Batch ${batchNames.get(movement.batch_id) ?? "assigned"}` : movement.supplier ?? movement.destination ?? movement.remarks ?? "—"}</td>
                       </tr>
                     );
                   })}

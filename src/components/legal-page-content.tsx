@@ -46,7 +46,7 @@ export default function LegalPageContent({ page }: { page: LegalPageKey }) {
           </section>
           <section className="marketing-card">
             <h2>Service availability and changes</h2>
-            <p>Subscription and plan enforcement are currently inactive. Farm access depends on approval, lifecycle status, membership, and role permissions; no subscription payment or trial is required for farm operations.</p>
+            <p>Farm access depends on approval, lifecycle status, membership, and role permissions.</p>
             <p>We may update or discontinue parts of the service. The final terms should explain how material changes and service availability will be handled.</p>
           </section>
           <section className="marketing-card">

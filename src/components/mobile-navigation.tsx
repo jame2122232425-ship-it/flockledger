@@ -5,8 +5,8 @@ import type { CSSProperties } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/app-icon";
 
-export type AppTab = "overview" | "batches" | "daily" | "health" | "inventory" | "revenue" | "audit" | "platform" | "assignments" | "notifications";
-export type WorkspaceNavItem = { id: AppTab; label: string; icon: "overview" | "batch" | "daily" | "health" | "feed" | "sales" | "billing" | "notification" };
+export type AppTab = "overview" | "batches" | "daily" | "performance" | "health" | "inventory" | "revenue" | "cashbook" | "audit" | "platform" | "assignments" | "notifications";
+export type WorkspaceNavItem = { id: AppTab; label: string; icon: "overview" | "batch" | "daily" | "health" | "feed" | "sales" | "cash" | "notification" };
 
 const defaultPrimaryTabs: WorkspaceNavItem[] = [
   { id: "overview", label: "Overview", icon: "overview" },

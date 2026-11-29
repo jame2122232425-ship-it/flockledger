@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { FormEvent } from "react";
 import { Icon } from "@/components/app-icon";
 import { Metric } from "@/components/metric-card";
@@ -131,6 +132,8 @@ export function RevenuePage({
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [receiptError, setReceiptError] = useState("");
   const [selectedDetail, setSelectedDetail] = useState<RevenueDetail | null>(null);
+  const [openActionsSaleId, setOpenActionsSaleId] = useState("");
+  const [saleMenuPosition, setSaleMenuPosition] = useState<{ top: number; left: number } | null>(null);
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -156,6 +159,15 @@ export function RevenuePage({
     const timer = window.setTimeout(() => setReceiptError(""), 5000);
     return () => window.clearTimeout(timer);
   }, [receiptError]);
+
+  useEffect(() => {
+    if (!openActionsSaleId) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenActionsSaleId("");
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [openActionsSaleId]);
 
   const runningBatches = batches.filter((batch) => batch.status === "running");
   const batchById = useMemo(
@@ -308,6 +320,58 @@ export function RevenuePage({
     setPaymentSale(null);
     setReceiptError("");
     setSelectedDetail({ type: "payment", sale, payment });
+  }
+
+  function renderSaleActions(sale: RevenueSale) {
+    const actions = [
+      { label: sale.is_adjustment ? "View entry details" : "View sale details", onSelect: () => openSaleDetails(sale) },
+      ...(!sale.is_adjustment && canViewPaymentHistory ? [{ label: "Payment history", onSelect: () => openPaymentDialog(sale) }] : []),
+      ...(!sale.is_adjustment && canRecordPayments && sale.outstanding_kes > 0 ? [{ label: "Add payment", onSelect: () => openPaymentDialog(sale) }] : []),
+      ...(!sale.is_adjustment && canDownloadReceipts ? [
+        { label: "Download receipt PDF", onSelect: () => void handleSaleReceiptDownload(sale) },
+        { label: "Print receipt", onSelect: () => void handleSaleReceiptPrint(sale) },
+      ] : []),
+    ];
+    const isOpen = openActionsSaleId === sale.id;
+    return (
+      <span className="batch-row-actions revenue-sale-actions">
+        <button
+          type="button"
+          className="batch-row-actions-trigger"
+          aria-label={`Actions for ${sale.customer}`}
+          aria-haspopup="true"
+          aria-expanded={isOpen}
+          title="Actions"
+          onClick={(event) => {
+            if (isOpen) {
+              setOpenActionsSaleId("");
+              return;
+            }
+            const rect = event.currentTarget.getBoundingClientRect();
+            const width = 210;
+            const height = actions.length * 43 + 12;
+            const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+            const below = rect.bottom + 8;
+            const top = below + height <= window.innerHeight - 12
+              ? below
+              : Math.max(12, rect.top - height - 8);
+            setSaleMenuPosition({ top, left });
+            setOpenActionsSaleId(sale.id);
+          }}
+        ><span aria-hidden="true">⋮</span></button>
+        {isOpen && saleMenuPosition && typeof document !== "undefined" && createPortal(
+          <>
+            <button className="batch-menu-dismiss" type="button" aria-label="Close actions menu" onClick={() => setOpenActionsSaleId("")} />
+            <div className="batch-row-actions-menu revenue-sale-actions-menu" style={{ top: saleMenuPosition.top, left: saleMenuPosition.left }}>
+              {actions.map((action) => (
+                <button key={action.label} type="button" onClick={() => { setOpenActionsSaleId(""); action.onSelect(); }}>{action.label}</button>
+              ))}
+            </div>
+          </>,
+          document.body,
+        )}
+      </span>
+    );
   }
 
   function changePaymentPage(nextPage: number) {
@@ -712,21 +776,21 @@ export function RevenuePage({
           <>
             <div className="table-scroll revenue-desktop-ledger">
               <table>
-                <thead><tr><th>Date</th><th>Buyer / entry</th><th>Batch</th><th>Quantity</th>{canViewPaymentHistory && <><th>Sales</th><th>Received</th><th>Outstanding</th><th>Status</th></>}<th>Actions</th></tr></thead>
+                <thead><tr><th>Batch</th><th>Date</th><th>Buyer / entry</th><th>Quantity</th>{canViewPaymentHistory && <><th>Sales</th><th>Received</th><th>Outstanding</th><th>Status</th></>}<th>Actions</th></tr></thead>
                 <tbody>
                   {rows.map((sale) => (
                     <tr key={sale.id} className={sale.is_adjustment ? "revenue-adjustment-row" : ""}>
+                      <td><span className="table-batch revenue-batch-cell"><span className={`table-batch-mark ${batchById.get(sale.batch_id)?.batch_type === "Broiler" ? "broiler" : "kienyeji"}`}><Icon name="bird" /></span><span><strong>{batchNames.get(sale.batch_id) ?? "—"}</strong><small>{batchById.get(sale.batch_id)?.batch_type ?? "Batch"}</small></span></span></td>
                       <td>{shortDate(sale.sale_date)}</td>
                       <td><span className="revenue-buyer-cell"><strong>{sale.customer}</strong><small>{sale.is_adjustment ? sale.remarks : sale.receipt_number || "Sale"}</small></span></td>
-                      <td>{batchNames.get(sale.batch_id) ?? "—"}</td>
-                      <td>{formatNumber(sale.birds_sold)} birds<small className="revenue-cell-secondary">{formatNumber(sale.total_weight_kg, 2)} kg</small></td>
+                      <td><span className="revenue-quantity-cell"><strong>{formatNumber(sale.birds_sold)} birds</strong><small>{formatNumber(sale.total_weight_kg, 2)} kg</small></span></td>
                       {canViewPaymentHistory && <>
                         <td>{formatKes(sale.amount_kes)}</td>
                         <td>{formatKes(sale.paid_kes)}</td>
                         <td className={sale.outstanding_kes > 0 ? "revenue-due-value" : ""}>{formatKes(sale.outstanding_kes)}</td>
                         <td><span className={`revenue-status-pill ${sale.payment_status}`}>{sale.payment_status === "partial" ? "Partial" : sale.payment_status}</span>{sale.is_adjustment && <span className="revenue-adjustment-tag">Adjustment</span>}</td>
                       </>}
-                      <td><div className="revenue-row-actions">{!sale.is_adjustment && <button type="button" className="revenue-action-link" onClick={() => openSaleDetails(sale)}>Details</button>}{canViewPaymentHistory && !sale.is_adjustment && <button type="button" className="revenue-action-link" onClick={() => openPaymentDialog(sale)}>Payments</button>}{canDownloadReceipts && !sale.is_adjustment && <><button type="button" className="revenue-action-link" onClick={() => void handleSaleReceiptDownload(sale)}>PDF</button><button type="button" className="revenue-action-link" onClick={() => void handleSaleReceiptPrint(sale)}>Print</button></>}{canRecordPayments && !sale.is_adjustment && sale.outstanding_kes > 0 && <button type="button" className="revenue-action-link primary" onClick={() => openPaymentDialog(sale)}>Add payment</button>}</div></td>
+                      <td>{renderSaleActions(sale)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -749,9 +813,7 @@ export function RevenuePage({
                   </div>
                   <div className="revenue-mobile-card-bottom">
                     <span>{formatNumber(sale.birds_sold)} birds · {formatNumber(sale.total_weight_kg, 2)} kg</span>
-                    {!sale.is_adjustment && <button type="button" className="revenue-action-link" onClick={() => openSaleDetails(sale)}>Sale details</button>}
-                    {!sale.is_adjustment && canDownloadReceipts && <div className="revenue-row-actions"><button type="button" className="revenue-action-link" onClick={() => void handleSaleReceiptDownload(sale)}>PDF</button><button type="button" className="revenue-action-link" onClick={() => void handleSaleReceiptPrint(sale)}>Print</button></div>}
-                    {canViewPaymentHistory && !sale.is_adjustment && <div className="revenue-row-actions"><button type="button" className="revenue-action-link" onClick={() => openPaymentDialog(sale)}>Payments</button>{canRecordPayments && sale.outstanding_kes > 0 && <button type="button" className="revenue-action-link primary" onClick={() => openPaymentDialog(sale)}>Add payment</button>}</div>}
+                    {renderSaleActions(sale)}
                   </div>
                 </article>
               ))}

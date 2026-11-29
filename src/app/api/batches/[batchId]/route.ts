@@ -8,6 +8,15 @@ type RouteContext = { params: Promise<{ batchId: string }> };
 const batchFields =
   "id, farm_id, batch_code, batch_type, rearing_system, house, date_placed, source, strain, chicks_ordered, chicks_received, date_sold_out, status, remarks, created_at, updated_at";
 
+const updateSchema = z.object({
+  farmId: z.string().uuid(),
+  rearingSystem: z.string().trim().max(64).nullable(),
+  house: z.string().trim().max(64).nullable(),
+  source: z.string().trim().max(128).nullable(),
+  strain: z.string().trim().max(128).nullable(),
+  remarks: z.string().trim().max(2000).nullable(),
+});
+
 export async function GET(request: NextRequest, context: RouteContext) {
   const { batchId } = await context.params;
   const parsedBatchId = z.string().uuid().safeParse(batchId);
@@ -84,5 +93,62 @@ export async function GET(request: NextRequest, context: RouteContext) {
     }
     console.error("Unexpected batch detail error:", error);
     return apiError("Could not load batch details.", 500);
+  }
+}
+
+export async function PATCH(request: NextRequest, context: RouteContext) {
+  const { batchId } = await context.params;
+  const parsedBatchId = z.string().uuid().safeParse(batchId);
+  if (!parsedBatchId.success) return apiError("Provide a valid batch ID.", 400);
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return apiError("Request body must be valid JSON.", 400);
+  }
+  const parsed = updateSchema.safeParse(body);
+  if (!parsed.success) return apiError("Provide valid operational batch details.", 400);
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return apiError("Authentication required.", 401);
+
+    const { data: permissions, error: permissionError } = await supabase.rpc(
+      "get_my_farm_permissions",
+      { p_farm_id: parsed.data.farmId },
+    );
+    if (permissionError) {
+      if (permissionError.code === "42501") return apiError("Farm membership required.", 403);
+      console.error("Failed to verify batch update access:", permissionError.code);
+      return apiError("Could not verify batch update access.", 500);
+    }
+    const canUpdate = (permissions ?? []).includes("batches.update");
+    if (!canUpdate) return apiError("You cannot update batch details for this farm.", 403);
+
+    const { data, error } = await supabase.from("batches").update({
+      rearing_system: parsed.data.rearingSystem,
+      house: parsed.data.house,
+      source: parsed.data.source,
+      strain: parsed.data.strain,
+      remarks: parsed.data.remarks,
+    }).eq("id", parsedBatchId.data).eq("farm_id", parsed.data.farmId)
+      .eq("status", "running").select(batchFields).maybeSingle();
+
+    if (error) {
+      if (error.code === "42501") return apiError("You cannot update this batch.", 403);
+      if (error.message.includes("Closed batches are immutable")) return apiError("Closed batches cannot be edited.", 409);
+      console.error("Failed to update batch details:", error.code);
+      return apiError("Could not update batch details.", 500);
+    }
+    if (!data) return apiError("Running batch not found or you do not have permission to update it.", 404);
+    return NextResponse.json({ data });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Supabase is not configured")) {
+      return apiError(error.message, 503);
+    }
+    console.error("Unexpected batch update error:", error);
+    return apiError("Could not update batch details.", 500);
   }
 }

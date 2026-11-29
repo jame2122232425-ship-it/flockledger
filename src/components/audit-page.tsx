@@ -19,7 +19,6 @@ type AuditEvent = {
   occurred_at: string;
 };
 
-const ownerAuditCategories: AuditCategory[] = ["all", "operational", "financial", "inventory"];
 const emptyPagination: PageMetadata = {
   page: 1,
   pageSize: 25,
@@ -68,11 +67,13 @@ export function AuditPage({
   role: string;
   permissions: string[];
 }) {
-  const categories: AuditCategory[] = role === "owner"
-    ? ownerAuditCategories
-    : permissions.includes("audit.view.financial")
-      ? ["financial"]
-      : [];
+  const allowedCategories: AuditCategory[] = role === "owner"
+    ? ["operational", "financial", "inventory"]
+    : (["operational", "financial", "inventory"] as const)
+      .filter((category) => permissions.includes(`audit.view.${category}`));
+  const categories: AuditCategory[] = allowedCategories.length > 1
+    ? ["all", ...allowedCategories]
+    : allowedCategories;
   const [selectedCategory, setSelectedCategory] = useState<AuditCategory>(categories[0] ?? "operational");
   const category = categories.includes(selectedCategory) ? selectedCategory : categories[0] ?? "operational";
   const [from, setFrom] = useState("");

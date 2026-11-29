@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "@/components/app-icon";
 import { PaginationControls } from "@/components/pagination-controls";
 import { request } from "@/lib/client/request";
-import { formatKes, formatNumber, shortDate } from "@/lib/format";
+import { formatKes, formatNumber, shortDate, todayInNairobi } from "@/lib/format";
 import type { PageMetadata } from "@/lib/api/pagination";
 import type {
   Batch,
@@ -101,6 +102,10 @@ export function BatchesPage({
   loading,
   canCreate,
   canViewFinance = true,
+  canEdit = false,
+  canClose = false,
+  onViewRecords,
+  onAssignStaff,
   onAdd,
 }: {
   farmId: string;
@@ -108,6 +113,10 @@ export function BatchesPage({
   loading: boolean;
   canCreate: boolean;
   canViewFinance?: boolean;
+  canEdit?: boolean;
+  canClose?: boolean;
+  onViewRecords?: (batchId: string) => void;
+  onAssignStaff?: (batchId: string) => void;
   onAdd: () => void;
 }) {
   const [filter, setFilter] = useState<"all" | "running" | "closed">("all");
@@ -120,6 +129,18 @@ export function BatchesPage({
   } | null>(null);
   const [loaded, setLoaded] = useState<{ key: string; data: DashboardPayload } | null>(null);
   const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
+  const [closeBusy, setCloseBusy] = useState(false);
+  const [closeError, setCloseError] = useState("");
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editNotice, setEditNotice] = useState("");
+  const [focusCloseout, setFocusCloseout] = useState(false);
+  const [openMenuBatchId, setOpenMenuBatchId] = useState("");
+  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const closeoutRef = useRef<HTMLElement>(null);
+  const actionMenuRef = useRef<HTMLDivElement>(null);
+  const initialDashboardUsed = useRef(false);
   const pageKey = `${filter}:${page}`;
   const payload = loaded?.key === pageKey
     ? loaded.data
@@ -131,7 +152,12 @@ export function BatchesPage({
   const error = !payload && loadError?.key === pageKey ? loadError.message : "";
 
   useEffect(() => {
-    if (!farmId || (filter === "all" && page === 1 && (initialDashboard || loading))) return;
+    if (!farmId) return;
+    if (filter === "all" && page === 1 && loading) return;
+    if (filter === "all" && page === 1 && initialDashboard && !initialDashboardUsed.current) {
+      initialDashboardUsed.current = true;
+      return;
+    }
     let active = true;
     const controller = new AbortController();
     const params = new URLSearchParams({
@@ -182,9 +208,82 @@ export function BatchesPage({
     };
   }, [farmId, selectedBatch]);
 
+  useEffect(() => {
+    if (!focusCloseout || !batchDetail?.data || batchDetail.batchId !== selectedBatch?.batch_id) return;
+    closeoutRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [batchDetail, focusCloseout, selectedBatch]);
+
+  useEffect(() => {
+    if (!openMenuBatchId) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenMenuBatchId("");
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [openMenuBatchId]);
+
   function selectFilter(nextFilter: "all" | "running" | "closed") {
     setPage(1);
     setFilter(nextFilter);
+  }
+
+  function openBatch(batch: Batch, intent: "view" | "edit" | "close" = "view") {
+    setBatchDetail(null);
+    setSelectedBatch(batch);
+    setEditingDetails(intent === "edit");
+    setFocusCloseout(intent === "close");
+    setEditError("");
+    setEditNotice("");
+    setCloseError("");
+  }
+
+  function renderBatchActions(batch: Batch) {
+    const menuActions = [
+      { label: "View details", onSelect: () => openBatch(batch) },
+      ...(onViewRecords ? [{ label: "View daily records", onSelect: () => onViewRecords(batch.batch_id) }] : []),
+      ...(onAssignStaff && batch.status === "running" ? [{ label: "Assign staff", onSelect: () => onAssignStaff(batch.batch_id) }] : []),
+      ...(canEdit && batch.status === "running" ? [{ label: "Edit details", onSelect: () => openBatch(batch, "edit") }] : []),
+      ...(canClose && batch.status === "running" ? [{ label: "Close batch", onSelect: () => openBatch(batch, "close") }] : []),
+    ];
+    return (
+      <span className="batch-row-actions">
+        <button
+          type="button"
+          className="batch-row-actions-trigger"
+          aria-label={`Actions for ${batch.batch_code}`}
+          aria-haspopup="true"
+          aria-expanded={openMenuBatchId === batch.batch_id}
+          title="Actions"
+          onClick={(event) => {
+            if (openMenuBatchId === batch.batch_id) {
+              setOpenMenuBatchId("");
+              return;
+            }
+            const rect = event.currentTarget.getBoundingClientRect();
+            const width = 196;
+            const height = menuActions.length * 43 + 12;
+            const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+            const below = rect.bottom + 8;
+            const top = below + height <= window.innerHeight - 12
+              ? below
+              : Math.max(12, rect.top - height - 8);
+            setMenuPosition({ top, left });
+            setOpenMenuBatchId(batch.batch_id);
+          }}
+        ><span aria-hidden="true">⋮</span></button>
+        {openMenuBatchId === batch.batch_id && menuPosition && createPortal(
+          <>
+            <button className="batch-menu-dismiss" type="button" aria-label="Close actions menu" onClick={() => setOpenMenuBatchId("")} />
+            <div ref={actionMenuRef} className="batch-row-actions-menu" style={{ top: menuPosition.top, left: menuPosition.left }}>
+              {menuActions.map((action) => (
+                <button key={action.label} type="button" onClick={() => { setOpenMenuBatchId(""); action.onSelect(); }}>{action.label}</button>
+              ))}
+            </div>
+          </>,
+          document.body,
+        )}
+      </span>
+    );
   }
 
   if (selectedBatch) {
@@ -199,7 +298,58 @@ export function BatchesPage({
         variant="batch"
       >
         {detailError && <div className="notice error-notice" role="alert">{detailError}</div>}
+        {closeError && <div className="notice error-notice" role="alert">{closeError}</div>}
+        {editError && <div className="notice error-notice" role="alert">{editError}</div>}
+        {editNotice && <div className="notice success-notice" role="status">{editNotice}</div>}
         {!details && !detailError && <div className="empty-inline" role="status">Loading batch details…</div>}
+        <section className="batch-action-toolbar" aria-label="Batch actions">
+          {onViewRecords && <button className="button button-secondary" type="button" onClick={() => onViewRecords(selectedBatch.batch_id)}>View daily records</button>}
+          {onAssignStaff && selectedBatch.status === "running" && <button className="button button-secondary" type="button" onClick={() => onAssignStaff(selectedBatch.batch_id)}>Assign staff</button>}
+          {canEdit && selectedBatch.status === "running" && <button className="button button-secondary" type="button" onClick={() => { setEditingDetails((open) => !open); setEditError(""); setEditNotice(""); }}>{editingDetails ? "Cancel edit" : "Edit details"}</button>}
+          {selectedBatch.status === "closed" && <span className="batch-history-note">Closed batches remain available in the Closed list.</span>}
+        </section>
+        {editingDetails && canEdit && selectedBatch.status === "running" && (
+          <section className="content-card batch-edit-card">
+            <div className="card-heading"><div><p className="eyebrow">BATCH PROFILE</p><h2>Update batch details</h2><p>Adjust the house and source details. Placement counts and dates stay fixed after records are created.</p></div></div>
+            <form className="form-stack" onSubmit={async (event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              setEditBusy(true);
+              setEditError("");
+              setEditNotice("");
+              try {
+                const result = await request<{ data: BatchDetail }>(`/api/batches/${encodeURIComponent(selectedBatch.batch_id)}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({
+                    farmId,
+                    house: String(form.get("house") ?? "").trim() || null,
+                    rearingSystem: String(form.get("rearingSystem") ?? "").trim() || null,
+                    source: String(form.get("source") ?? "").trim() || null,
+                    strain: String(form.get("strain") ?? "").trim() || null,
+                    remarks: String(form.get("remarks") ?? "").trim() || null,
+                  }),
+                });
+                setBatchDetail({ batchId: selectedBatch.batch_id, data: { ...details!, ...result.data } });
+                setSelectedBatch({ ...selectedBatch, house: result.data.house });
+                setEditingDetails(false);
+                setEditNotice("Batch details updated.");
+              } catch (saveError) {
+                setEditError(saveError instanceof Error ? saveError.message : "Could not update batch details.");
+              } finally {
+                setEditBusy(false);
+              }
+            }}>
+              <div className="form-grid">
+                <label>House<input name="house" maxLength={64} defaultValue={details?.house ?? ""} /></label>
+                <label>Rearing system<input name="rearingSystem" maxLength={64} defaultValue={details?.rearing_system ?? ""} /></label>
+                <label>Source / supplier<input name="source" maxLength={128} defaultValue={details?.source ?? ""} /></label>
+                <label>Strain<input name="strain" maxLength={128} defaultValue={details?.strain ?? ""} /></label>
+                <label className="field-span">Notes<textarea name="remarks" rows={3} maxLength={2000} defaultValue={details?.remarks ?? ""} /></label>
+              </div>
+              <div className="dialog-actions"><button className="button button-quiet" type="button" onClick={() => setEditingDetails(false)}>Cancel</button><button className="button button-primary" type="submit" disabled={editBusy || !details}>{editBusy ? "Saving…" : "Save details"}</button></div>
+            </form>
+          </section>
+        )}
         <DetailSection title="Batch information" className="batch-detail-section batch-detail-profile">
           <DetailField label="Status" value={(details ?? selectedBatch).status === "running" ? "Active" : "Closed"} />
           <DetailField label="Date placed" value={shortDate((details ?? selectedBatch).date_placed)} />
@@ -233,6 +383,37 @@ export function BatchesPage({
             <DetailField label="Total costs" value={details ? formatKes(details.total_cost_kes) : "—"} />
             <DetailField label="Profit" value={details ? formatKes(details.profit_kes) : "—"} />
           </DetailSection>
+        )}
+        {canClose && (details ?? selectedBatch).status === "running" && (
+          <section ref={closeoutRef} className="record-detail-section batch-closeout-section">
+            <div>
+              <h2>Close this batch</h2>
+              <p>Closing ends routine batch activity and keeps the flock history available for review.</p>
+            </div>
+            <form className="batch-closeout-form" onSubmit={async (event) => {
+              event.preventDefault();
+              const dateSoldOut = String(new FormData(event.currentTarget).get("dateSoldOut") ?? "");
+              setCloseBusy(true);
+              setCloseError("");
+              try {
+                await request(`/api/batches/${encodeURIComponent(selectedBatch.batch_id)}/close`, {
+                  method: "POST",
+                  body: JSON.stringify({ farmId, dateSoldOut }),
+                });
+                setSelectedBatch(null);
+                setLoaded(null);
+                setFilter("closed");
+                setPage(1);
+              } catch (closeSubmitError) {
+                setCloseError(closeSubmitError instanceof Error ? closeSubmitError.message : "Could not close this batch.");
+              } finally {
+                setCloseBusy(false);
+              }
+            }}>
+              <label>Close date<input name="dateSoldOut" type="date" min={selectedBatch.date_placed} defaultValue={todayInNairobi()} required /></label>
+              <button className="button button-secondary" type="submit" disabled={closeBusy || !details}>{closeBusy ? "Closing…" : "Close batch"}</button>
+            </form>
+          </section>
         )}
       </RecordDetailPage>
     );
@@ -299,7 +480,7 @@ export function BatchesPage({
                       <td>{batch.status === "running" ? `Day ${formatNumber(batch.age_days)}` : "—"}</td>
                       <td>{formatNumber(batch.mortality_percent, 1)}%</td>
                       <td>{batch.fcr == null ? "—" : formatNumber(batch.fcr, 2)}</td>
-                      <td><button className="revenue-action-link" type="button" onClick={() => { setBatchDetail(null); setSelectedBatch(batch); }}>Details</button></td>
+                      <td>{renderBatchActions(batch)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -327,9 +508,7 @@ export function BatchesPage({
                     <span><small>Mortality</small><strong>{formatNumber(batch.mortality_percent, 1)}%</strong></span>
                     <span><small>FCR</small><strong>{batch.fcr == null ? "—" : formatNumber(batch.fcr, 2)}</strong></span>
                   </div>
-                  <div className="mobile-list-actions">
-                    <button className="revenue-action-link primary" type="button" onClick={() => { setBatchDetail(null); setSelectedBatch(batch); }}>View details →</button>
-                  </div>
+                  <div className="mobile-list-actions">{renderBatchActions(batch)}</div>
                 </article>
               ))}
             </div>
@@ -353,15 +532,20 @@ export function BatchesPage({
 export function DailyPage({
   farmId,
   batchNames,
+  initialBatchId = "",
   refreshVersion,
+  canRecord = false,
   onAdd,
 }: {
   farmId: string;
   batchNames: Map<string, string>;
+  initialBatchId?: string;
   refreshVersion: number;
+  canRecord?: boolean;
   onAdd: () => void;
 }) {
   const [page, setPage] = useState(1);
+  const [batchFilterId, setBatchFilterId] = useState(initialBatchId);
   const [selectedRecord, setSelectedRecord] = useState<DailyRecord | null>(null);
   const [loadedPage, setLoadedPage] = useState<{
     key: string;
@@ -369,7 +553,7 @@ export function DailyPage({
     pagination: PageMetadata;
   } | null>(null);
   const [loadError, setLoadError] = useState<{ key: string; message: string } | null>(null);
-  const pageKey = `${farmId}:${page}:${refreshVersion}`;
+  const pageKey = `${farmId}:${batchFilterId}:${page}:${refreshVersion}`;
   const pagination: PageMetadata = loadedPage?.key === pageKey
     ? loadedPage.pagination
     : { page: 1, pageSize: 25, total: 0, pageCount: 0, hasMore: false };
@@ -386,6 +570,7 @@ export function DailyPage({
       page: String(page),
       pageSize: "25",
     });
+    if (batchFilterId) params.set("batchId", batchFilterId);
     request<{ data: DailyRecord[]; pagination: PageMetadata }>(
       `/api/daily-records?${params.toString()}`,
       { signal: controller.signal },
@@ -407,7 +592,7 @@ export function DailyPage({
       active = false;
       controller.abort();
     };
-  }, [farmId, page, pageKey, refreshVersion]);
+  }, [farmId, batchFilterId, page, pageKey, refreshVersion]);
 
   if (selectedRecord) {
     return (
@@ -448,15 +633,18 @@ export function DailyPage({
           <h1>Daily records</h1>
           <p className="page-subtitle">A clear history of feed, water, flock losses, and house conditions.</p>
         </div>
-        <button className="button button-primary" type="button" onClick={onAdd}>Add daily record</button>
+        {canRecord && <button className="button button-primary" type="button" onClick={onAdd}>Add daily record</button>}
       </div>
       <section className="content-card table-card">
         <div className="table-toolbar">
           <div>
-            <h2 className="table-title">Recent activity</h2>
-            <p className="table-subtitle">Most recent records across all batches</p>
+            <h2 className="table-title">{batchFilterId ? `Activity · ${batchNames.get(batchFilterId) ?? "selected batch"}` : "Recent activity"}</h2>
+            <p className="table-subtitle">{batchFilterId ? "Daily records for this batch" : "Most recent records across all batches"}</p>
           </div>
-          <span className="table-hint">{pagination.total} records</span>
+          <div className="table-toolbar-actions">
+            <label className="batch-record-filter">Batch<select value={batchFilterId} onChange={(event) => { setBatchFilterId(event.target.value); setPage(1); }}><option value="">All batches</option>{[...batchNames].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+            <span className="table-hint">{pagination.total} records</span>
+          </div>
         </div>
         {error && <div className="notice error-notice" role="alert">{error}</div>}
         {loading ? (
@@ -512,8 +700,8 @@ export function DailyPage({
           <EmptyState
             title="No daily records yet"
             detail="Start with today’s activity. Add feed use, water, and flock observations."
-            action="Add daily record"
-            onClick={onAdd}
+            action={canRecord ? "Add daily record" : undefined}
+            onClick={canRecord ? onAdd : undefined}
           />
         )}
       </section>

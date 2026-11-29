@@ -6,16 +6,9 @@ import {
 } from "@/components/landing-session";
 import { MobileNavMenu } from "@/components/mobile-navigation";
 import LegalPageContent from "@/components/legal-page-content";
-import PricingContent from "@/components/pricing-content";
-
-type MarketingPageKey = "pricing" | "guides" | "faq" | "about" | "contact" | "blog" | "privacy" | "terms" | "security";
+type MarketingPageKey = "guides" | "faq" | "about" | "contact" | "blog" | "privacy" | "terms" | "security";
 
 const pageDetails: Record<MarketingPageKey, { eyebrow: string; title: string; summary: string }> = {
-  pricing: {
-    eyebrow: "Simple, transparent pricing",
-    title: "Subscription options for your poultry farm.",
-    summary: "Compare plans and farm entitlements. Eligible Starter farms can request a no-payment Professional trial; paid pricing and online checkout are not yet available.",
-  },
   guides: {
     eyebrow: "FlockLedger guides",
     title: "Practical guides for better farm records",
@@ -117,10 +110,6 @@ function PageBody({ page }: { page: MarketingPageKey }) {
         <details>
           <summary>How is farm data protected?</summary>
           <p>Users access records through their signed-in account. Farm membership and role permissions are enforced by the database.</p>
-        </details>
-        <details>
-          <summary>Are subscriptions or paid plans required?</summary>
-          <p>No. Subscription and plan enforcement are currently inactive. Approved, active farms can use features allowed by their farm roles.</p>
         </details>
       </div>
     );
@@ -237,9 +226,7 @@ function MarketingFooter() {
 
 export default function MarketingPage({ page }: { page: MarketingPageKey }) {
   const details = pageDetails[page];
-  let content: ReactNode = page === "pricing"
-    ? <PricingContent eyebrow={details.eyebrow} title={details.title} summary={details.summary} />
-    : <PageBody page={page} />;
+  let content: ReactNode = <PageBody page={page} />;
 
   if (page === "guides" || page === "blog") {
     content = <div className="marketing-card-grid">{content}</div>;
@@ -250,8 +237,7 @@ export default function MarketingPage({ page }: { page: MarketingPageKey }) {
       <div className="landing">
         <MarketingNav />
         <main className="marketing-main">
-          {page === "pricing" ? content : (
-            <>
+          <>
               <header className={`marketing-page-hero marketing-page-hero-${page}`}>
                 <div className="landing-container">
                   <p className="landing-eyebrow">{details.eyebrow}</p>
@@ -262,8 +248,7 @@ export default function MarketingPage({ page }: { page: MarketingPageKey }) {
               <section className={`landing-container marketing-content marketing-content-${page}`}>
                 {content}
               </section>
-            </>
-          )}
+          </>
         </main>
         <MarketingFooter />
       </div>

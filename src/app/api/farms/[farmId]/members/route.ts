@@ -92,9 +92,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (error) {
       if (error.code === "42501") return apiError("You do not have permission to assign this farm role.", 403);
       if (error.message === "STAFF_SEAT_QUOTA_EXCEEDED") {
-        return apiError("The additional staff limit for this farm has been reached. Remove a staff member or change plans before assigning this role.", 409);
+        return apiError("Current farm settings do not allow this staff change.", 409);
       }
-      if (error.code === "55000") return apiError("The additional staff limit is unavailable. Contact support.", 503);
+      if (error.code === "55000") return apiError("Staff role changes are unavailable under the current farm settings.", 503);
       if (error.code === "P0001") return apiError(error.message, 409);
       if (error.code === "P0002") return apiError("Farm member not found.", 404);
       console.error("Failed to update farm member:", error.code);

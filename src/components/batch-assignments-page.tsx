@@ -25,9 +25,11 @@ async function loadAllAttendants(farmId: string, signal: AbortSignal) {
 
 export function BatchAssignmentsPage({
   farmId,
+  focusedBatchId = "",
   onBack,
 }: {
   farmId: string;
+  focusedBatchId?: string;
   onBack: () => void;
 }) {
   const [attendants, setAttendants] = useState<Attendant[]>([]);
@@ -185,10 +187,10 @@ export function BatchAssignmentsPage({
                 {batches.map((batch) => {
                   const checked = selectedBatchIds.includes(batch.id);
                   return (
-                    <label className={`assignment-batch-option ${checked ? "selected" : ""}`} key={batch.id}>
+                    <label className={`assignment-batch-option ${checked ? "selected" : ""} ${focusedBatchId === batch.id ? "focused" : ""}`} key={batch.id}>
                       <input type="checkbox" checked={checked} onChange={() => toggleBatch(batch.id)} />
                       <span className="assignment-batch-mark" aria-hidden="true">{checked ? "✓" : ""}</span>
-                      <span className="assignment-batch-copy"><strong>{batch.batch_code}</strong><small>Active batch</small></span>
+                      <span className="assignment-batch-copy"><strong>{batch.batch_code}</strong><small>{focusedBatchId === batch.id ? "Selected from batch details" : "Active batch"}</small></span>
                       <span className={`assignment-batch-state ${checked ? "assigned" : "unassigned"}`}>{checked ? "Assigned" : "Not assigned"}</span>
                     </label>
                   );

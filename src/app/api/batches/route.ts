@@ -120,8 +120,8 @@ export async function POST(request: NextRequest) {
       if (error.message === "ACTIVE_BATCH_QUOTA_EXCEEDED") {
         return NextResponse.json(
           {
-            error: "The active batch limit for this farm has been reached. Close a running batch or change plans before adding another.",
-            code: "QUOTA_EXCEEDED",
+            error: "Current farm settings do not allow another active batch.",
+            code: "BATCH_CREATION_LIMIT",
           },
           { status: 409 },
         );
@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
           403,
         );
       }
-      if (error.code === "55000") return apiError("The active batch limit is unavailable. Contact support.", 503);
+      if (error.code === "55000") return apiError("Batch creation is unavailable under the current farm settings.", 503);
       console.error("Failed to create batch:", error.code);
       return apiError("Could not create batch.", 500);
     }

@@ -152,8 +152,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       if (reservationError.message === "STAFF_SEAT_QUOTA_EXCEEDED") {
         return NextResponse.json(
           {
-            error: "The additional staff limit for this farm has been reached. Remove a staff member or change plans before inviting another.",
-            code: "QUOTA_EXCEEDED",
+            error: "Current farm settings do not allow another staff invitation.",
+            code: "STAFF_CAPACITY_LIMIT",
           },
           { status: 409 },
         );
@@ -162,7 +162,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return apiError("Staff invitation permission required for this farm.", 403);
       }
       if (reservationError.code === "55000") {
-        return apiError("The additional staff limit is unavailable. Contact support.", 503);
+        return apiError("Staff provisioning is unavailable under the current farm settings.", 503);
       }
       if (reservationError.code === "23505") {
         return apiError("A staff seat for this email is already reserved or requires reconciliation.", 409);
