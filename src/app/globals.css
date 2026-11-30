@@ -3006,3 +3006,77 @@ main.app-shell .page-content .growth-records-page {
   .growth-entry-card .form-grid { grid-template-columns: minmax(0, 1fr); }
   .growth-entry-card .field-span { grid-column: auto; }
 }
+
+/* Cashbook workspace */
+.cashbook-page {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 18px;
+}
+
+.cashbook-page > .page-heading { margin: 0; }
+.cashbook-page > .page-heading > div { min-width: 0; }
+.cashbook-page > .page-heading .page-subtitle { max-width: 78ch; line-height: 1.6; }
+
+.cashbook-page > .content-card {
+  min-width: 0;
+  padding: 20px 22px;
+  border-color: #e2e9e1;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px rgb(27 45 31 / 3%);
+}
+
+.cashbook-entry-card > .card-heading {
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #edf1ec;
+}
+.cashbook-entry-card > .card-heading .eyebrow { margin-bottom: 6px; color: #328054; font-size: 9px; letter-spacing: 1.1px; }
+.cashbook-entry-card > .card-heading h2 { color: #34483a; font-size: 16px; letter-spacing: -.25px; }
+.cashbook-entry-card .form-stack { gap: 18px; }
+.cashbook-entry-card .form-grid { gap: 16px 20px; }
+.cashbook-entry-card .form-stack label { gap: 7px; color: #526257; font-size: 11px; font-weight: 650; }
+
+.cashbook-entry-card .form-stack input,
+.cashbook-entry-card .form-stack select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid #dce5dc;
+  border-radius: 9px;
+  background: #fff;
+  color: #34463a;
+  font-size: 12px;
+  transition: border-color .15s, box-shadow .15s;
+}
+
+.cashbook-entry-card .form-stack input:focus,
+.cashbook-entry-card .form-stack select:focus {
+  border-color: #7fac86;
+  box-shadow: 0 0 0 3px rgb(66 132 83 / 12%);
+  outline: none;
+}
+.cashbook-entry-card .form-stack input::placeholder { color: #9aa59c; }
+.cashbook-entry-card .form-stack > div:last-child { display: flex; justify-content: flex-end; padding-top: 3px; }
+
+.cashbook-page > .table-card { padding: 0; overflow: hidden; }
+.cashbook-page .table-toolbar { min-height: 72px; padding: 16px 20px; }
+.cashbook-page .table-title { color: #34483a; font-size: 14px; }
+.cashbook-page .table-subtitle { font-size: 10px; }
+.cashbook-page .table-scroll { width: 100%; }
+.cashbook-page table { min-width: 760px; }
+.cashbook-page th { padding: 12px 16px; color: #78867a; background: #f6f9f5; }
+.cashbook-page td { padding: 14px 16px; color: #59675d; font-size: 11px; }
+.cashbook-page td strong { color: #3e4f43; font-weight: 650; }
+.cashbook-page td small { display: block; margin-top: 4px; color: #87958a; font-size: 9px; }
+
+@media (max-width: 720px) {
+  .cashbook-page { gap: 14px; }
+  .cashbook-page > .content-card { padding: 15px; border-radius: 12px; }
+  .cashbook-entry-card .form-grid { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .cashbook-entry-card .form-stack > div:last-child .button { width: 100%; }
+  .cashbook-page > .table-card { padding: 0; }
+  .cashbook-page .table-toolbar { padding: 13px 15px; }
+}
