@@ -6,7 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 type RouteContext = { params: Promise<{ batchId: string }> };
 
 const batchFields =
-  "id, farm_id, batch_code, batch_type, rearing_system, house, date_placed, source, strain, chicks_ordered, chicks_received, date_sold_out, status, remarks, created_at, updated_at";
+  "id, farm_id, batch_code, batch_type, rearing_system, house, house_identifier, date_placed, source, strain, chicks_ordered, chicks_received, date_sold_out, status, remarks, created_at, updated_at";
 
 const updateSchema = z.object({
   farmId: z.string().uuid(),

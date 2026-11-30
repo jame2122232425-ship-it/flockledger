@@ -105,7 +105,8 @@ describe("batch and daily record details", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    fireEvent.click(screen.getAllByRole("button", { name: `Actions for ${batch.batch_code}` })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "View details" })[0]);
 
     expect(await screen.findByText("Local hatchery")).toBeTruthy();
     expect(screen.getByText("Cobb 500")).toBeTruthy();

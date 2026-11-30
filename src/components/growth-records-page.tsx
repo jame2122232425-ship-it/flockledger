@@ -24,6 +24,8 @@ type BroodingRecord = {
   observation_time: string;
   brooder_temp_c: number | null;
   house_temp_c: number | null;
+  house_temp_min_c: number | null;
+  house_temp_max_c: number | null;
   humidity_percent: number | null;
   chick_behavior: string | null;
   action_taken: string | null;
@@ -153,6 +155,8 @@ export function GrowthRecordsPage({
         observationTime: `${String(form.get("observationTime") ?? "")}:00`,
         brooderTempC: numberOrNull("brooderTempC"),
         houseTempC: numberOrNull("houseTempC"),
+        houseTempMinC: numberOrNull("houseTempMinC"),
+        houseTempMaxC: numberOrNull("houseTempMaxC"),
         humidityPercent: numberOrNull("humidityPercent"),
         chickBehavior: String(form.get("chickBehavior") ?? "") || null,
         behaviorDetails: String(form.get("behaviorDetails") ?? "").trim() || null,
@@ -215,7 +219,8 @@ export function GrowthRecordsPage({
               <label>Date<input name="observationDate" type="date" defaultValue={todayInNairobi()} required /></label>
               <label>Time<input name="observationTime" type="time" defaultValue={timeInNairobi()} required /></label>
               <label>Under brooder (°C)<input name="brooderTempC" type="number" min="-20" max="80" step="0.1" /></label>
-              <label>House temperature (°C)<input name="houseTempC" type="number" min="-20" max="80" step="0.1" /></label>
+              <label>House minimum (°C)<input name="houseTempMinC" type="number" min="-20" max="80" step="0.1" /></label>
+              <label>House maximum (°C)<input name="houseTempMaxC" type="number" min="-20" max="80" step="0.1" /></label>
               <label>Humidity (%)<input name="humidityPercent" type="number" min="0" max="100" step="0.1" /></label>
               <label>Chick behaviour<select name="chickBehavior" defaultValue=""><option value="">Not recorded</option><option value="spread">Spread evenly</option><option value="huddled">Huddled</option><option value="panting">Panting</option><option value="other">Other</option></select></label>
               <label>Initials<input name="initials" maxLength={16} /></label>
@@ -225,7 +230,7 @@ export function GrowthRecordsPage({
           </section>}
           {!canRecord && <div className="notice">You can review brooding checks but cannot add observations with your current role.</div>}
           <section className="content-card table-card"><div className="table-toolbar"><div><h2 className="table-title">Brooding checks</h2><p className="table-subtitle">Multiple time-stamped observations can be recorded per day.</p></div></div>
-            {loading ? <div className="empty-inline">Loading brooding checks…</div> : checks.length ? <div className="table-scroll"><table><thead><tr><th>Date / time</th><th>Batch</th><th>Brooder</th><th>House</th><th>Humidity</th><th>Behaviour</th><th>Action</th></tr></thead><tbody>{checks.map((check) => <tr key={check.id}><td>{shortDate(check.observation_date)} · {check.observation_time.slice(0, 5)}</td><td>{batchLabel(check.batch_id)}</td><td>{check.brooder_temp_c == null ? "—" : `${formatNumber(check.brooder_temp_c, 1)} °C`}</td><td>{check.house_temp_c == null ? "—" : `${formatNumber(check.house_temp_c, 1)} °C`}</td><td>{check.humidity_percent == null ? "—" : `${formatNumber(check.humidity_percent, 1)}%`}</td><td>{check.chick_behavior ?? "—"}</td><td>{check.action_taken ?? "—"}</td></tr>)}</tbody></table></div> : <div className="empty-inline">No brooding checks have been recorded.</div>}
+            {loading ? <div className="empty-inline">Loading brooding checks…</div> : checks.length ? <div className="table-scroll"><table><thead><tr><th>Date / time</th><th>Batch</th><th>Brooder</th><th>House min / max</th><th>Humidity</th><th>Behaviour</th><th>Action</th></tr></thead><tbody>{checks.map((check) => <tr key={check.id}><td>{shortDate(check.observation_date)} · {check.observation_time.slice(0, 5)}</td><td>{batchLabel(check.batch_id)}</td><td>{check.brooder_temp_c == null ? "—" : `${formatNumber(check.brooder_temp_c, 1)} °C`}</td><td>{check.house_temp_min_c == null && check.house_temp_max_c == null ? (check.house_temp_c == null ? "—" : `${formatNumber(check.house_temp_c, 1)} °C`) : `${check.house_temp_min_c == null ? "—" : formatNumber(check.house_temp_min_c, 1)} / ${check.house_temp_max_c == null ? "—" : formatNumber(check.house_temp_max_c, 1)} °C`}</td><td>{check.humidity_percent == null ? "—" : `${formatNumber(check.humidity_percent, 1)}%`}</td><td>{check.chick_behavior ?? "—"}</td><td>{check.action_taken ?? "—"}</td></tr>)}</tbody></table></div> : <div className="empty-inline">No brooding checks have been recorded.</div>}
           </section>
         </>
       )}

@@ -185,8 +185,29 @@ describe("quota-protected API writes", () => {
     expect(response.status).toBe(201);
     expect(mocks.supabase.rpc).toHaveBeenCalledWith(
       "create_batch_with_quota",
-      expect.objectContaining({ p_farm_id: farmId }),
+      expect.objectContaining({ p_farm_id: farmId, p_house_identifier: null }),
     );
+  });
+
+  it("passes the optional house identifier to the authoritative batch creation RPC", async () => {
+    mocks.supabase.rpc.mockResolvedValue({ data: { batch_code: "RPF-BR-A-2611-01" }, error: null });
+    const response = await createBatch(new NextRequest("https://flockledger.test/api/batches", {
+      method: "POST",
+      body: JSON.stringify({
+        farmId,
+        batchType: "Broiler",
+        datePlaced: "2026-11-25",
+        houseIdentifier: "a",
+        chicksReceived: 100,
+      }),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(mocks.supabase.rpc).toHaveBeenCalledWith("create_batch_with_quota", expect.objectContaining({
+      p_farm_id: farmId,
+      p_batch_code: null,
+      p_house_identifier: "A",
+    }));
   });
 
   it("returns a clear conflict when the batch quota RPC rejects creation", async () => {
@@ -199,8 +220,8 @@ describe("quota-protected API writes", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(409);
-    expect(payload.code).toBe("QUOTA_EXCEEDED");
-    expect(payload.error).toContain("active batch limit");
+    expect(payload.code).toBe("BATCH_CREATION_LIMIT");
+    expect(payload.error).toContain("another active batch");
   });
 
   it("explains when the database does not recognize batch-creation permissions", async () => {
@@ -232,7 +253,7 @@ describe("quota-protected API writes", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(409);
-    expect(payload.code).toBe("QUOTA_EXCEEDED");
+    expect(payload.code).toBe("STAFF_CAPACITY_LIMIT");
     expect(mocks.admin.auth.admin.createUser).not.toHaveBeenCalled();
   });
 

@@ -5,6 +5,7 @@ export type Batch = {
   batch_code: string;
   batch_type: "Broiler" | "Kienyeji";
   house: string | null;
+  house_identifier?: string | null;
   date_placed: string;
   chicks_received: number;
   status: "running" | "closed";
@@ -65,6 +66,7 @@ export type FarmBatch = {
   batch_code: string;
   batch_type: "Broiler" | "Kienyeji";
   house: string | null;
+  house_identifier?: string | null;
   date_placed?: string;
   status: "running" | "closed";
 };

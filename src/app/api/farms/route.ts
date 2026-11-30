@@ -86,44 +86,34 @@ export async function POST(request: NextRequest) {
       return apiError("Only a farm owner can create or add another farm.", 403);
     }
 
-    const { data: application, error } = await supabase.rpc("start_farm_application", {
+    const { data: farm, error } = await supabase.rpc("register_farm_as_owner", {
       p_farm_name: parsedBody.data.name,
       p_opening_cash_balance_kes: parsedBody.data.openingCashBalanceKes,
       p_idempotency_key: idempotencyKey,
-      p_invitation_id: null,
     });
     if (error) {
       if (error.code === "42501") return apiError(error.message, 403);
       if (error.code === "22023") return apiError(error.message, 400);
       if (error.code === "P0001") return apiError(error.message, 409);
-      console.error("Failed to start farm application:", error.code);
-      return apiError("Could not start farm application.", 500);
+      console.error("Failed to register farm:", error.code);
+      return apiError("Could not register farm.", 500);
     }
-    const applicationData = z.object({
-      applicationId: z.string().uuid(),
+    const farmData = z.object({
+      id: z.string().uuid(),
       farmId: z.string().uuid(),
       status: z.string(),
-    }).safeParse(application);
-    if (!applicationData.success) {
-      console.error("Farm application RPC returned an invalid shape.");
-      return apiError("Could not start farm application.", 500);
+      role: z.literal("owner"),
+    }).safeParse(farm);
+    if (!farmData.success) {
+      console.error("Farm registration RPC returned an invalid shape.");
+      return apiError("Could not register farm.", 500);
     }
-
-    const { data: submitted, error: submitError } = await supabase.rpc("submit_farm_application", {
-      p_application_id: applicationData.data.applicationId,
-    });
-    if (submitError) {
-      if (submitError.code === "42501") return apiError(submitError.message, 403);
-      if (submitError.code === "P0001") return apiError(submitError.message, 409);
-      console.error("Failed to submit farm application:", submitError.code);
-      return apiError("Farm application was started but could not be submitted. Retry submission from your applications list.", 500);
-    }
-    return NextResponse.json({ data: submitted }, { status: 202 });
+    return NextResponse.json({ data: farmData.data }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("Supabase is not configured")) {
       return apiError(error.message, 503);
     }
-    console.error("Unexpected farm creation error:", error);
-    return apiError("Could not create farm.", 500);
+    console.error("Unexpected farm registration error:", error);
+    return apiError("Could not register farm.", 500);
   }
 }

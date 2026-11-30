@@ -109,7 +109,8 @@ describe("revenue record details", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Details" }, { timeout: 5000 }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Actions for Example buyer" }, { timeout: 5000 }))[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "View sale details" })[0]);
     expect(screen.getByRole("heading", { name: "Sale information" })).toBeTruthy();
     expect(screen.getByText("Morning delivery")).toBeTruthy();
     expect(screen.getByText("Recorded at (EAT)").parentElement?.textContent).toContain("20 Nov 2026, 11:00:00 EAT");
@@ -144,7 +145,8 @@ describe("revenue record details", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Details" }, { timeout: 5000 }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Actions for Example buyer" }, { timeout: 5000 }))[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "View sale details" })[0]);
     fireEvent.click(screen.getByRole("button", { name: "View payment history" }));
     fireEvent.click(await screen.findByRole("button", { name: "Record payment" }));
 

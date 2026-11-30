@@ -12,7 +12,7 @@ import {
 } from "@/lib/validation/batches";
 
 const BATCH_FIELDS =
-  "id, farm_id, batch_code, batch_type, rearing_system, house, date_placed, source, strain, chicks_ordered, chicks_received, date_sold_out, status, remarks, created_at";
+  "id, farm_id, batch_code, batch_type, rearing_system, house, house_identifier, date_placed, source, strain, chicks_ordered, chicks_received, date_sold_out, status, remarks, created_at";
 
 export async function GET(request: NextRequest) {
   const pagination = parsePagination(request.nextUrl.searchParams);
@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
     const batch = parsedBody.data;
     const { data, error } = await supabase.rpc("create_batch_with_quota", {
       p_farm_id: batch.farmId,
-      p_batch_code: batch.batchCode,
+      p_batch_code: batch.batchCode ?? null,
       p_batch_type: batch.batchType,
       p_rearing_system: batch.rearingSystem ?? null,
       p_house: batch.house ?? null,
@@ -114,6 +114,7 @@ export async function POST(request: NextRequest) {
       p_chicks_ordered: batch.chicksOrdered,
       p_chicks_received: batch.chicksReceived,
       p_remarks: batch.remarks ?? null,
+      p_house_identifier: batch.houseIdentifier ?? null,
     });
 
     if (error) {
@@ -129,6 +130,7 @@ export async function POST(request: NextRequest) {
       if (error.code === "23505") {
         return apiError("That batch ID is already in use for this farm.", 409);
       }
+      if (error.code === "22023") return apiError(error.message, 400);
       if (error.code === "42501") {
         console.error("Batch creation authorization denied:", error.message);
         if (error.message === "You cannot create batches for this farm.") {

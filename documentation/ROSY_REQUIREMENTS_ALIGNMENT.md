@@ -1,0 +1,51 @@
+# Rosy Poultry Farm requirements alignment
+
+**Inspection date:** 29 November 2026
+**Scope:** Current repository state, application workflows, migrations and the four supplied reference documents. No production service was accessed or changed.
+
+## Executive finding
+
+FlockLedger is a role-aware, multi-farm poultry record system with usable batch, daily record, weight, brooding, clinical, sales, cashbook, stock, asset, staff, notification and dashboard workflows. The system has stronger record integrity than a simple spreadsheet: operational records are farm-scoped, financial writes use validated operations, stock adjustments can require approval, and closed-batch corrections are auditable.
+
+It is not yet a complete implementation of Rosy's operating model. The current batch ID generator uses `BAT-` plus a random suffix rather than Rosy's monthly sequence. Houses are free-text batch metadata. Farm-wide reports, feed planning, complete batch cost allocation, maintenance history on assets, and scheduled reminders are absent or incomplete. This report describes the observed implementation and does not treat a menu item or endpoint alone as proof of a complete workflow.
+
+## Requirement status guide
+
+- **COMPLETE**: a user-facing workflow and supporting controls exist; verify the specific use case before client reliance.
+- **PARTIAL**: useful functionality exists, but one or more required fields, controls, reports or workflows are missing.
+- **API ONLY**: server operation exists without a complete user-facing workflow.
+- **NOT IMPLEMENTED**: no corresponding application workflow was found.
+- **UNVERIFIED**: present in code but could not be exercised against a configured isolated Supabase environment in this inspection.
+
+## Alignment by operational area
+
+| Area | Status | Current behavior and gap |
+| --- | --- | --- |
+| Batch register and IDs | PARTIAL | Batch registration, immutable unique farm-scoped IDs, placement/type/house/source/strain/population, active/closed lists, detail and closeout exist. IDs are random `BAT-XXXXXXXX`; there is no farm prefix setting or transactional month sequence. Existing IDs remain linked and should not be rewritten. |
+| Daily house records | PARTIAL | Authorized users record date, deaths, culls, feed given/left, water, min/max temperatures, litter and remarks. Unique batch/date and audited owner/manager edits exist. Attendant batch assignment is supported. Not every guide field (for example, birds-at-start/end as explicit captured values) is available as a user-entered field. |
+| Weight and uniformity | PARTIAL | Weight records calculate average from total weight/sample size and uniformity from the count entered. Age is checked against placement date. Uniformity threshold is represented by the user-entered count; the application does not collect each sampled bird's individual weight. Supplier targets are optional and must be confirmed externally. |
+| Brooding checks | PARTIAL | Multiple date/time observations, batch, brooder temperature, humidity, behavior/details, action and initials are recorded and reviewable. This change adds separate house minimum/maximum temperature fields. Legacy single house-temperature values remain readable. House is inherited from the selected batch; there is no house catalogue or separate house selector. |
+| Feed delivery, issue and consumption | PARTIAL | Feed delivery records exist. Inventory supports feed items, lot-aware receipts/issues/returns/damaged/expired movements, batch assignment and approval of adjustments. Daily records capture feed given and left; consumption is calculated as `max(given − left, 0)`. Delivery and inventory receipt are separate flows, so staff must use the stock movement as the authoritative balance event and avoid recording the same receipt through both paths. No single integrated feed issue-to-daily-consumption reconciliation or feed-specific cost valuation was verified. |
+| Feed plans and equipment estimates | NOT IMPLEMENTED | The reference workbook contains configurable guide tabs and estimates, but no corresponding user-facing planner or feeder/drinker calculator was found. Workbook values are reference assumptions, not application recommendations. |
+| Vaccination, treatment and post-mortem | PARTIAL | Clinical records include type, batch/date, product, reason, lot, expiry, dose/route, affected birds, duration, withdrawal days, recorder, findings, suspected cause, actions and consultation indicator. Treatment requires a withdrawal period; earliest sale date is calculated and sale guard behavior is present. Manufacturer, next vaccination date, treatment outcome and structured diagnosis/confirmed-vs-suspected workflow are incomplete. Clinical usability is separate from incident coordination. |
+| Finance and cashbook | PARTIAL | Sales, append-only payments, customer balances, cashbook income/expense entries, batch linkage, idempotency, automatic sale-payment cash entries and financial correction flows exist. Cashbook entry is usable, but a full finance workspace with opening-balance administration, date/category filters, receipt attachment, configurable expense categories and clearly complete cost allocation is not present. The current system intentionally avoids re-entering sale payments as direct income. |
+| Batch costs and profitability | PARTIAL | Batch performance reports revenue, recorded cash out, profit, FCR, mortality/livability and per-unit values. The view defines total cost as batch-linked cash out and profit as revenue less that amount. Unallocated costs, non-cash accruals, some cost categories and allocations are not included, so figures must not be presented as complete accounting profit. |
+| Assets and maintenance | PARTIAL | Asset listing/creation and straight-line annual depreciation/book-value estimates exist in the API. The asset record is basic (name, purchase date/cost, useful life, salvage and notes); no full asset register UI, category/location/condition/status, disposal or linked maintenance history was confirmed. Maintenance records are separate operational records. Depreciation is an estimate, not an accounting policy determination. |
+| Batch performance and closure | PARTIAL | Batch detail exposes performance and a guarded close workflow. Performance uses daily consumption (`feed given − feed left`), sales, weights and batch-linked cash entries. It does not provide all workbook close-out measures (water-to-feed ratio, individual-sample uniformity history, complete allocations or a frozen signed closeout snapshot). FCR needs interpretation: the current view uses feed consumed divided by sold weight for closed batches, while the workbook includes both feed/weight-sold and feed/weight-gained descriptions. These definitions must be reconciled with Rosy before changing figures. |
+| Reports and exports | PARTIAL | Role dashboards and batch performance are available; audit records can be exported as CSV and sale/payment receipts as PDFs. A complete farm-wide reporting centre for the workbook's daily, feed, inventory, finance, health, asset and batch closeout reports was not found. No general operational PDF/CSV export was verified. |
+| Houses and farm setup | PARTIAL | Farms have name, KES and Africa/Nairobi defaults. Batch has optional free-text `house`; records link to batch. There is no farm-scoped house catalogue, capacity/status/location management or house-specific assignment history. Existing farms do not require house data. |
+| Reminders | PARTIAL | Role-relevant in-app notifications exist for selected events (including new records, sales/payment, stock transitions and assignment changes). They are event notifications, not scheduled reminders. No configurable daily/weekly/monthly/annual reminder scheduler was found. No email/SMS notification is claimed. |
+| Roles and tenant security | PARTIAL / UNVERIFIED | The seven requested roles and granular farm permissions are represented in the role/navigation and database permission model. Attendant batch assignments scope relevant operations. Platform governance is separated from farm financial data. Each end-to-end role and cross-farm scenario still needs integration/RLS testing against isolated Supabase. |
+| Responsive navigation | PARTIAL | Navigation is role-aware and layouts have mobile navigation. Module breadth remains limited: there is no dedicated reports, house management, feed planning or asset register page. |
+
+## Reference-document implications
+
+The guide describes daily house logs, brooding checks several times per day during days 1–14, weekly weights, stock counts, vaccinations/treatments, post-mortem review, cash reconciliation, asset review and batch closeout. The workbook also includes batch, daily, weight, feed, health, sales, cashbook, inventory/stock-log, assets, feed planner and feeder/drinker sheets. The example workbook contains illustrative sample records; those values are not Rosy farm data and must not be imported or demonstrated as real records.
+
+Rosy's naming guide requires `RPF-BR-YYMM-NN` / `RPF-KJ-YYMM-NN`, optionally including a house code, with a monthly sequence, uniqueness and no reuse/renaming. FlockLedger does not currently meet that convention.
+
+The workbook has an internal ambiguity: its dashboard feed stock formula subtracts daily feed consumed from delivery totals, while it separately models daily usage and contains no distinct feed issue ledger. FlockLedger's inventory movement ledger should remain the stock-on-hand source; biological consumption remains a daily record. Do not deduct the same feed twice. The workbook's FCR descriptions also differ. Neither mismatch should be silently copied into live calculations.
+
+## Scope and confidence limits
+
+This is a code-and-document inspection, not a live-farm acceptance test. No customer records were created, and no production database or deployment was modified. The brooding temperature-range code and migration are source changes only until the migration is applied to a development/staging database and the flow is exercised. Supabase-dependent permissions, triggers, notifications, stock calculations and sale restrictions are therefore not represented as fully verified here.

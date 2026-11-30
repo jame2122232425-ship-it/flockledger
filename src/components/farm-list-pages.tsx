@@ -355,6 +355,7 @@ export function BatchesPage({
           <DetailField label="Date placed" value={shortDate((details ?? selectedBatch).date_placed)} />
           <DetailField label="Date closed" value={details?.date_sold_out ? shortDate(details.date_sold_out) : "—"} />
           <DetailField label="House" value={details?.house ?? selectedBatch.house ?? "—"} />
+          <DetailField label="House ID" value={details?.house_identifier ?? "—"} />
           <DetailField label="Rearing system" value={details?.rearing_system ?? "—"} />
           <DetailField label="Source" value={details?.source ?? "—"} />
           <DetailField label="Strain" value={details?.strain ?? "—"} />

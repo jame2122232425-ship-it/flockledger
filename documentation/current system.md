@@ -24,7 +24,7 @@ Its strongest present-day workflows are:
 - Tracking catalogued stock, lots, balances, expiry, and movements.
 - Giving staff role-based access and assigning individual batches to attendants.
 - Reviewing role-specific dashboards, notifications, and selected audit history.
-- Submitting a farm for approval and letting a platform administrator approve or reject it.
+- Registering a farm directly after email verification and receiving the Owner role immediately.
 
 It is best understood today as an operational record-keeping product with useful role controls and several connected workflows, rather than a complete farm ERP or accounting package. Several supporting records and calculations exist, but their data-entry screens are missing. In particular, routine expenses, weekly weights, clinical treatment and vaccination entry, and batch closeout cannot all be completed end to end from the normal user interface.
 
@@ -36,8 +36,8 @@ The role names below are present in the current product. A person may have diffe
 
 | Role | Typical purpose and landing view | Current access and actions | Main limits / qualifications |
 |---|---|---|---|
-| **Platform Administrator** | Platform control centre with farm and onboarding totals, applications, and governance activity. | Reviews farm applications; approves or rejects submitted applications; must provide a reason for rejection; reviews and exports platform governance activity. Sees farm lifecycle counts and limited applicant identity details needed for review. | Platform administration is separated from farm operations. The platform dashboard explicitly excludes tenant operational data. No general user-account administration, staff management across farms, or farm operational record editing is exposed in the reviewed screen. |
-| **Farm Owner** | Farm-wide dashboard covering flock, financial, stock, and alert summaries. | Full farm role permissions: batches, daily records, sales and payments, financial summaries, inventory, team invitations and role management, manager permission delegation, attendant batch assignments, notifications, and full audit categories. Can submit farm applications and manage more than one owned farm. | A new farm application does not become operational until platform approval. A farm must retain at least one owner. Some modules such as expenses, weights, clinical treatments, and batch closure still lack complete user-facing workflows. |
+| **Platform Administrator** | Platform control centre with farm and onboarding totals, applications, and governance activity. | Reviews farm lifecycle and governance activity and exports platform audit events. New farm registration is self-service and does not require platform review; application review controls remain only for legacy governance. | Platform administration is separated from farm operations. The platform dashboard explicitly excludes tenant operational data. No general user-account administration, staff management across farms, or farm operational record editing is exposed in the reviewed screen. |
+| **Farm Owner** | Farm-wide dashboard covering flock, financial, stock, and alert summaries. | Full farm role permissions: batches, daily records, sales and payments, financial summaries, inventory, team invitations and role management, manager permission delegation, attendant batch assignments, notifications, and full audit categories. Can register a farm directly after email verification, receives the Owner role immediately, and can manage more than one owned farm. | A newly registered farm becomes active as soon as its verified user completes registration. A farm must retain at least one owner. Some modules such as expenses, weights, clinical treatments, and batch closure still lack complete user-facing workflows. |
 | **Farm Manager** | Operational dashboard focused on active flocks, today’s losses and feed, action queue, sales count, staff, and stock/health tasks. | Can manage production and batches, record daily operations, coordinate health incidents, view operational sales activity, create sales, and manage inventory. Can view the team. An owner can delegate a limited set of capabilities such as staff invitations, eligible role assignment, stock-adjustment approval, and report export. | Does not receive financial amounts/payment history by default. Cannot promote someone to owner or manager, remove farm members, change owner access, or assign batches (assignment is owner-only). Has an operational/inventory audit permission in the role rules, but the current audit screen does not provide those categories to managers, so that permission currently leads to a restricted screen. |
 | **Accountant** | Finance dashboard with sales revenue, receipts, outstanding balances, expenses, cashbook balance, and pending correction counts. | Can view financial sales and payment history, record sales and payments, view batches, review financial audit history, and use financial summaries. Sales and payment receipts can be downloaded or printed where allowed. | Cannot manage the flock, inventory, or team by default. A direct expense-entry/cashbook screen and financial-correction interface were not found, so dashboard expense/correction totals cannot necessarily be maintained through the standard UI. |
 | **Poultry Attendant** | “Today’s flock care” dashboard showing assigned batches, birds under care, today’s mortality and feed use, and a daily checklist. | Can view batches assigned to them, record daily production activity for authorized batches, and report a health incident. The daily form includes deaths, culls, feed given/left, water, temperature, litter, initials, and notes. | Cannot create farms, create or close batches, manage staff, access finance, or see unassigned batches by default. Cannot edit a daily record after submission through the normal app; owner/manager edits are the supported correction path. The assignment and batch restrictions are intended to scope work to each attendant’s assigned flocks. |
@@ -52,8 +52,8 @@ Status labels refer to the normal user-facing application: **Functional** means 
 
 ### A. Farm management — Partial
 
-- A person with no existing farm membership can apply for a farm workspace. A farm name and opening cash balance in KES are collected. Existing farm owners can apply to add another farm.
-- Platform administrators see submitted farm applications and can approve or reject them; a rejection requires a reason. An approved farm can become available for operational use.
+- A person with a verified email and no farm membership can register a farm workspace directly. The form collects a farm name and opening cash balance in KES; the same transaction activates the farm and assigns the registrant the Owner role. Existing farm owners can add another farm.
+- Existing applications awaiting review were activated as owner workspaces when the approval requirement was postponed. New registrations no longer create pending applications.
 - Users with multiple farm memberships can switch farms. The selected farm controls which records, dashboard, and permissions are used.
 - Owners can invite staff and manage farm membership. Staff roles include manager, attendant, accountant, veterinarian, and inventory officer. Individual batch access can be assigned to each attendant.
 - Farm status is shown to members. Suspended or otherwise inactive farms are read-only or prevented from recording, depending on status.
@@ -71,7 +71,7 @@ Dashboards show configurable KPIs, action summaries, alerts, charts, and selecte
 | Attendant | Assigned batches, birds under care, today’s mortality and feed use; daily mortality/feed charts, assigned-batch checklist, and recent submissions. |
 | Veterinarian | Monitored batches, active incidents, vaccinations and treatments due, biosecurity visits; incident and health-record charts/tables. Some indicators depend on clinical data that lacks a complete UI entry flow. |
 | Inventory Officer | Item count, low/out-of-stock items, expiring medicines, recent movements, pending requests; stock trends and category summaries, low-stock and expiry lists, movements, and adjustment requests. |
-| Platform Administrator | Registered, active, and suspended farms, pending applications, registered users, recent governance events; farms-by-status and application trends, applications, lifecycle and governance summaries. Tenant operational records are excluded. |
+| Platform Administrator | Registered, active, and suspended farms, any legacy pending applications, registered users, recent governance events; farms-by-status and lifecycle/governance summaries. New registrations are self-service. Tenant operational records are excluded. |
 
 Dashboards include quick links/actions and show loading/error states. A “recent activity” or alert summary should be treated as a dashboard aid, not a substitute for a full searchable report. Some alerts route users to relevant pages. Role dashboard data and actual records depend on what the farm has entered.
 
@@ -153,9 +153,9 @@ The audit page supports category/date filtering, event details, pagination, and 
 
 Dashboards also show selected recent operational, financial, team, or inventory activity. These summaries are not a full event history. Platform governance events are maintained separately and can be exported by platform administrators. Inventory movement history provides a separate operational trace.
 
-### O. Platform administration — Functional for farm onboarding and governance review
+### O. Platform administration — Limited governance controls; not required for farm onboarding
 
-Platform administrators see registered/active/suspended farm counts, pending applications, user count, and recent governance events. They can review submitted farm applications, approve them, or reject them with a reason. They can refresh the view and export platform audit events to CSV. The platform dashboard describes tenant operational data as excluded.
+Platform administrators can review farm lifecycle counts and governance activity and export platform audit events. New farms no longer wait for platform review; the existing approval controls are retained for legacy application records and lifecycle governance. The platform dashboard describes tenant operational data as excluded.
 
 The reviewed screens do not provide general farm account editing, staff-role administration across all farms, customer-support tooling, monitoring/alert configuration, subscription management, or a broad user lifecycle console.
 
@@ -170,7 +170,7 @@ The reviewed screens do not provide general farm account editing, staff-role adm
 
 | Task | Current user path | State and practical limit |
 |---|---|---|
-| Register a farm | Sign in or create an account → submit farm name and opening cash balance → wait for platform review → use the approved farm from the farm picker. | Available. The farm is not operational before approval. No owner settings/profile editor follows approval. Email confirmation depends on external auth configuration. |
+| Register a farm | Sign up, confirm the email when required, sign in → enter farm name and opening cash balance → create farm. | Available. Creation activates the farm and assigns the signed-in user the Owner role in the same transaction. Existing owners can add farms. Email confirmation depends on auth settings. |
 | Add an employee | Owner opens Manage your team → enters name, email, role, and temporary password → shares the generated setup link and temporary password securely → staff member opens link and chooses a new password. | Available for the supported staff roles. Link expiry is seven days. A manager can do this only when the owner has delegated staff invitation permission; managers cannot invite another manager. |
 | Assign a batch to an attendant | Owner opens team controls → Manage batch assignments → selects one attendant → selects active batches for that attendant → saves. | Available. Assignment is individual; other attendants retain their own selections. |
 | Create a batch | Owner or manager chooses New batch → selects Broiler/Kienyeji → enters placement date, birds received/ordered and optional house/rearing system/source → saves generated batch ID. | Available. There is no clear user-facing edit or closeout flow from the batch list/detail page. |
@@ -188,11 +188,11 @@ The reviewed screens do not provide general farm account editing, staff-role adm
 
 ## 5. Dashboards and user experience
 
-The farm application uses a desktop sidebar and top header with farm switching, role-based workspace navigation, notifications, and action buttons. On smaller screens, role-ordered mobile navigation and responsive forms/lists are provided. Tables often have corresponding mobile cards. The current design uses a green/neutral visual theme and cards for KPIs, detail, status, and alerts.
+The farm workspace uses a desktop sidebar and top header with farm switching, role-based workspace navigation, notifications, and action buttons. On smaller screens, role-ordered mobile navigation and responsive forms/lists are provided. Tables often have corresponding mobile cards. The current design uses a green/neutral visual theme and cards for KPIs, detail, status, and alerts.
 
 Common screens include Overview, Batches, Daily records, Health incidents, Inventory, Revenue, Audit history, Notifications, Team controls, and—in the owner workflow—Batch assignments. The exact navigation differs by role. The platform administrator has a separate Platform administration area.
 
-Forms are present for batch creation, daily activity, staff setup, farm application, sales, payments, inventory items/movements, inventory adjustment requests, and health incidents. Tables and list views support batch status filters, inventory status filters, sales date/batch/payment/buyer filters, audit category/date filters, and pagination in relevant areas. Search is available in the revenue ledger by buyer; this should not be generalized to every list.
+Forms are present for batch creation, daily activity, staff setup, farm registration, sales, payments, inventory items/movements, inventory adjustment requests, and health incidents. Tables and list views support batch status filters, inventory status filters, sales date/batch/payment/buyer filters, audit category/date filters, and pagination in relevant areas. Search is available in the revenue ledger by buyer; this should not be generalized to every list.
 
 The app includes charts on role dashboards, loading and error displays, empty states, notifications, and action links. PDF receipts are available for sales and payments; CSV exports are available for audit histories. No general printable flock report or end-of-batch report was found.
 
@@ -207,13 +207,13 @@ Pages that may look empty are often data-dependent. A farm with no records may s
 - **Adds useful stock control:** Reorder levels, balances, lots, expiry dates, medicine issue checks, and stock movement history help staff identify replenishment and expiry concerns.
 - **Highlights role-specific work:** Dashboards give users different operational or financial summaries instead of presenting every role with the same set of information.
 - **Preserves accountability in key areas:** Audit history is available for owner and financial review; changes to existing daily records are audited; inventory movements and platform governance actions are traceable.
-- **Supports farm onboarding governance:** Farm applications are reviewed before operational access is enabled, separating application submission from farm activation.
+- **Supports direct farm onboarding:** Verified users can create an active workspace and become its owner; staff enter through owner-managed invitations.
 
 ## 7. Incomplete, missing, and unverified functionality
 
 ### Functional user-facing workflows
 
-- Farm applications and platform approval/rejection.
+- Direct farm registration with immediate owner access.
 - Farm switching and owner-managed team setup.
 - Per-attendant active-batch assignment.
 - Batch creation, batch list/detail, daily records, sales, payments, receipts, inventory items/movements, health incidents, notifications, and available audit pages.
@@ -272,8 +272,8 @@ It does not yet meet the standard of an operational farm management system or pr
 
 ## 10. Executive product summary
 
-FlockLedger is a role-based poultry operations and record-keeping workspace for Broiler and Kienyeji farms. It serves owners, managers, accountants, attendants, veterinarians, inventory officers, and platform administrators. Its current user-facing modules cover farm applications and switching, team access, batch assignment, batch creation and performance views, daily flock records, sales and payments, inventory, health incidents, dashboards, notifications, and selected audit histories.
+FlockLedger is a role-based poultry operations and record-keeping workspace for Broiler and Kienyeji farms. It serves owners, managers, accountants, attendants, veterinarians, inventory officers, and platform administrators. Its current user-facing modules cover self-service farm registration and switching, team access, batch assignment, batch creation and performance views, daily flock records, sales and payments, inventory, health incidents, dashboards, notifications, and selected audit histories.
 
-The most usable capabilities today are daily flock recording, sales/payment tracking with receipts, inventory balance and movement control, role-specific summaries, and limiting attendants to individually assigned batches. Farm onboarding approval and staff setup provide governance around who can use a workspace.
+The most usable capabilities today are daily flock recording, sales/payment tracking with receipts, inventory balance and movement control, role-specific summaries, and limiting attendants to individually assigned batches. Email verification gates self-service farm registration, the registrant becomes the farm owner immediately, and staff enter through owner-managed invitations.
 
-The major gaps are normal-screen workflows for expenses, weight samples, vaccinations/treatments, batch closure, comprehensive reports, purchasing, and farm settings. As a result, dashboard growth and profit measures may be incomplete, and the product should not be presented as a full accounting or veterinary record system. The most realistic use today is to pilot shared daily poultry records, assigned attendant workflows, sale/payment records, inventory tracking, and role-based farm oversight while retaining complementary processes for the missing areas.
+The major gaps are normal-screen workflows for expenses, weight samples, vaccinations/treatments, batch closure, comprehensive reports, purchasing, and farm settings. As a result, dashboard growth and profit measures may be incomplete, and the product should not be presented as a full accounting or veterinary record system. The most realistic use today is to pilot self-service farm registration, shared daily poultry records, assigned attendant workflows, sale/payment records, inventory tracking, and role-based farm oversight while retaining complementary processes for the missing areas.

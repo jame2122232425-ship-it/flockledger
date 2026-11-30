@@ -325,7 +325,16 @@ export default function FlockLedgerApp({
   const [batchType, setBatchType] = useState<"Broiler" | "Kienyeji">("Broiler");
   const [batchDatePlaced, setBatchDatePlaced] = useState("");
   const [batchHouse, setBatchHouse] = useState("");
+  const [batchHouseIdentifier, setBatchHouseIdentifier] = useState("");
   const [batchCodeSuffix, setBatchCodeSuffix] = useState("");
+  const [batchIdSettings, setBatchIdSettings] = useState<{
+    configured: boolean;
+    prefix: string | null;
+    includeHouseIdentifier: boolean;
+  } | null>(null);
+  const [batchIdPrefix, setBatchIdPrefix] = useState("");
+  const [batchIdIncludeHouse, setBatchIdIncludeHouse] = useState(false);
+  const [batchIdPreview, setBatchIdPreview] = useState<{ key: string; code: string } | null>(null);
   const tab = useSyncExternalStore(
     subscribeToTabChanges,
     getTabFromLocation,
@@ -333,7 +342,7 @@ export default function FlockLedgerApp({
   );
   const [dialog, setDialog] = useState<"batch" | "daily" | "farm" | "team" | null>(null);
   const [dialogError, setDialogError] = useState("");
-  const farmApplicationIdempotencyKey = useRef<string | null>(null);
+  const farmRegistrationIdempotencyKey = useRef<string | null>(null);
   const [dailyBatchId, setDailyBatchId] = useState("");
   const [dailyRecordDate, setDailyRecordDate] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -443,10 +452,20 @@ export default function FlockLedgerApp({
   }, [farmError]);
 
   const activeFarm = farms.find((farm) => farm.id === farmId) ?? null;
-  const generatedBatchCode = useMemo(
+  const legacyBatchCode = useMemo(
     () => generateBatchCode(batchDatePlaced, batchCodeSuffix),
     [batchCodeSuffix, batchDatePlaced],
   );
+  const batchIdPreviewKey = `${farmId}:${batchType}:${batchDatePlaced}:${batchHouseIdentifier.trim().toUpperCase()}:${batchIdSettings?.prefix ?? ""}:${batchIdSettings?.includeHouseIdentifier ?? false}`;
+  const batchPreviewPending = Boolean(
+    batchIdSettings?.configured
+    && batchDatePlaced
+    && (!batchIdSettings.includeHouseIdentifier || /^[A-Z0-9]{1,8}$/.test(batchHouseIdentifier.trim().toUpperCase()))
+    && batchIdPreview?.key !== batchIdPreviewKey,
+  );
+  const generatedBatchCode = batchIdSettings?.configured
+    ? batchIdPreview?.key === batchIdPreviewKey ? batchIdPreview.code : ""
+    : legacyBatchCode;
   const batches = useMemo(() => dashboard?.data ?? [], [dashboard]);
   const runningBatches = farmBatches.filter((batch) => batch.status === "running");
   const dailyRecordLookupKey = `${farmId}:${dailyBatchId}:${dailyRecordDate}`;
@@ -486,6 +505,48 @@ export default function FlockLedgerApp({
   const canCoordinateHealth = farmIsActive && hasPermission("health.coordinate");
   const canRecordClinical = farmIsActive
     && (isFarmOwner || activeFarm?.role === "veterinarian" && hasPermission("health.record"));
+
+  useEffect(() => {
+    if (dialog !== "batch" || !farmId) return;
+    let current = true;
+    request<{ data: { configured: boolean; prefix: string | null; includeHouseIdentifier: boolean } }>(
+      `/api/farms/${encodeURIComponent(farmId)}/batch-id-settings`,
+    ).then(({ data }) => {
+      if (current) {
+        setBatchIdSettings(data);
+        setBatchIdPrefix(data.prefix ?? "");
+        setBatchIdIncludeHouse(data.includeHouseIdentifier);
+      }
+    }).catch((error: unknown) => {
+      if (current) {
+        setBatchIdSettings(null);
+        setDialogError(error instanceof Error ? error.message : "Could not load batch ID settings.");
+      }
+    });
+    return () => { current = false; };
+  }, [dialog, farmId]);
+
+  useEffect(() => {
+    if (dialog !== "batch" || !farmId || !batchIdSettings?.configured || !batchDatePlaced) return;
+    if (batchIdSettings.includeHouseIdentifier && !/^[A-Z0-9]{1,8}$/.test(batchHouseIdentifier.trim().toUpperCase())) {
+      return;
+    }
+    let current = true;
+    const query = new URLSearchParams({ farmId, batchType, datePlaced: batchDatePlaced });
+    if (batchIdSettings.includeHouseIdentifier) query.set("houseIdentifier", batchHouseIdentifier.trim().toUpperCase());
+    request<{ data: { batchCode: string | null } }>(`/api/batches/preview?${query}`)
+      .then(({ data }) => {
+        if (current) {
+          setBatchIdPreview(data.batchCode ? { key: batchIdPreviewKey, code: data.batchCode } : null);
+        }
+      }).catch((error: unknown) => {
+        if (current) {
+          setBatchIdPreview(null);
+          setDialogError(error instanceof Error ? error.message : "Could not preview the batch ID.");
+        }
+      });
+    return () => { current = false; };
+  }, [dialog, farmId, batchIdSettings, batchDatePlaced, batchType, batchHouseIdentifier, batchIdPreviewKey]);
   const pendingInvitations = teamInvitations.filter((invitation) => invitation.status === "pending");
   const batchNames = useMemo(() => new Map([
     ...batches.map((batch) => [batch.batch_id, batch.batch_code] as const),
@@ -598,9 +659,34 @@ export default function FlockLedgerApp({
       setBatchType("Broiler");
       setBatchDatePlaced(todayInNairobi());
       setBatchHouse("");
+      setBatchHouseIdentifier("");
       setBatchCodeSuffix(generateBatchCodeSuffix());
+      setBatchIdSettings(null);
+      setBatchIdPreview(null);
     }
     setDialog(nextDialog);
+  }
+
+  async function saveBatchIdSettings() {
+    if (!activeFarm || !isFarmOwner) return;
+    setBusy(true);
+    setDialogError("");
+    try {
+      const { data } = await request<{ data: { configured: boolean; prefix: string; includeHouseIdentifier: boolean } }>(
+        `/api/farms/${encodeURIComponent(activeFarm.id)}/batch-id-settings`,
+        {
+          method: "PUT",
+          body: JSON.stringify({ prefix: batchIdPrefix.trim().toUpperCase(), includeHouseIdentifier: batchIdIncludeHouse }),
+        },
+      );
+      setBatchIdSettings(data);
+      setBatchIdPreview(null);
+      setFeedback("Batch ID settings saved.");
+    } catch (error) {
+      setDialogError(error instanceof Error ? error.message : "Could not save batch ID settings.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   function handleFarmSelection(nextFarmId: string) {
@@ -822,7 +908,7 @@ export default function FlockLedgerApp({
   async function handleFarmCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canRegisterFarm) {
-      setFarmError("Only a farm owner can create or add another farm.");
+      setFarmError("Only an owner can add another farm. Register your first farm to become its owner.");
       return;
     }
     setBusy(true);
@@ -830,30 +916,30 @@ export default function FlockLedgerApp({
     const form = new FormData(event.currentTarget);
     const name = String(form.get("farmName") ?? "").trim();
     const openingCashBalanceKes = Number(form.get("openingBalance") || 0);
-    farmApplicationIdempotencyKey.current ??= crypto.randomUUID();
+    farmRegistrationIdempotencyKey.current ??= crypto.randomUUID();
     try {
-      await request<{ data: { applicationId: string; farmId: string; status: string } }>("/api/farms", {
+      const result = await request<{ data: { id: string; farmId: string; status: string; role: string } }>("/api/farms", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": farmApplicationIdempotencyKey.current,
+          "Idempotency-Key": farmRegistrationIdempotencyKey.current,
         },
         body: JSON.stringify({ name, openingCashBalanceKes }),
       });
       setDialog(null);
       try {
-        await loadFarms();
+        await loadFarms(result.data.farmId);
       } catch (error) {
         setLoadingDashboard(false);
         setPageError(
           error instanceof Error
-            ? `Application was submitted, but the application list could not be refreshed. ${error.message}`
-            : "Application was submitted, but the application list could not be refreshed. Reload the page.",
+            ? `Farm was registered, but the workspace could not be refreshed. ${error.message}`
+            : "Farm was registered, but the workspace could not be refreshed. Reload the page.",
         );
         return;
       }
-      farmApplicationIdempotencyKey.current = null;
-      setFeedback("Farm application submitted for platform review. You can start recording after approval.");
+      farmRegistrationIdempotencyKey.current = null;
+      setFeedback(`Farm ${name} is ready. Your account is its owner.`);
     } catch (error) {
       setFarmError(error instanceof Error ? error.message : "Could not create farm.");
     } finally {
@@ -1012,7 +1098,10 @@ export default function FlockLedgerApp({
     const form = new FormData(event.currentTarget);
     const body = {
       farmId: activeFarm.id,
-      batchCode: generatedBatchCode,
+      batchCode: batchIdSettings?.configured ? undefined : legacyBatchCode,
+      houseIdentifier: batchIdSettings?.configured && batchIdSettings.includeHouseIdentifier
+        ? batchHouseIdentifier.trim().toUpperCase()
+        : null,
       batchType,
       house: String(form.get("house") ?? "").trim() || null,
       rearingSystem: String(form.get("rearingSystem") ?? "").trim() || null,
@@ -1373,18 +1462,15 @@ export default function FlockLedgerApp({
               <PlatformAdministratorDashboard />
             ) : <section className="welcome-card">
               <span className="welcome-icon"><Icon name="bird" /></span>
-              <p className="eyebrow">{farmApplications.length ? "APPLICATION STATUS" : "A good place to begin"}</p>
-              <h1>{farmApplications.length ? "Your farm application is under review" : "Apply for a farm workspace"}</h1>
-              <p>{farmApplications.length
-                ? "You can start recording farm activity after a platform administrator approves your application."
-                : "Submit your farm details for approval. Farm access is enabled after a platform administrator reviews your application."}</p>
-              {farmApplications.map((application) => (
+              <p className="eyebrow">A GOOD PLACE TO BEGIN</p>
+              <h1>Register your farm workspace</h1>
+              <p>Create your farm to get immediate owner access, invite staff, and start recording farm activity. Verify your email before registering.</p>
+              {farmApplications.filter((application) => application.status === "pending_setup" || application.status === "pending_approval").map((application) => (
                 <div className="notice" role="status" key={application.id}>
-                  <strong>{application.farm_name}</strong> · {application.status.replaceAll("_", " ")}
-                  {application.decision_reason && <p>{application.decision_reason}</p>}
+                  <strong>{application.farm_name}</strong> was submitted under the previous approval process. Register below to create an active owner workspace.
                 </div>
               ))}
-              {canRegisterFarm && <button className="button button-primary" type="button" onClick={() => openDialog("farm")}>Submit another application</button>}
+              {canRegisterFarm && <button className="button button-primary" type="button" onClick={() => openDialog("farm")}>Register your farm</button>}
               {farmError && <p className="inline-error" role="alert">{farmError}</p>}
             </section>
           ) : !activeFarm ? (
@@ -1698,12 +1784,12 @@ export default function FlockLedgerApp({
                 </section>
               </div>
             ) : dialog === "farm" && canRegisterFarm ? (
-              <form className="form-stack dialog-form" onSubmit={handleFarmCreate} onChange={() => { farmApplicationIdempotencyKey.current = null; }}>
-                <p className="dialog-description">Farm access is enabled after a platform administrator reviews your application.</p>
+              <form className="form-stack dialog-form" onSubmit={handleFarmCreate} onChange={() => { farmRegistrationIdempotencyKey.current = null; }}>
+                <p className="dialog-description">Your farm becomes active and your account becomes its owner as soon as registration succeeds.</p>
                 <label>Farm name<input name="farmName" required autoFocus maxLength={128} placeholder="e.g. Green Valley Poultry" /></label>
-                <label>Opening cash balance <span className="field-note">KES</span><input name="openingBalance" type="number" min="0" step="0.01" defaultValue="0" /><small>Captured once and effective only after approval.</small></label>
+                <label>Opening cash balance <span className="field-note">KES</span><input name="openingBalance" type="number" min="0" step="0.01" defaultValue="0" /><small>Captured once when your farm is created.</small></label>
                 {farmError && <p className="inline-error" role="alert">{farmError}</p>}
-                <div className="dialog-actions"><button type="button" className="button button-quiet" onClick={() => setDialog(null)}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Submitting…" : "Submit application"}</button></div>
+                <div className="dialog-actions"><button type="button" className="button button-quiet" onClick={() => setDialog(null)}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Creating farm…" : "Create farm"}</button></div>
               </form>
             ) : dialog === "batch" ? (
               <form className="form-stack dialog-form" onSubmit={handleBatchCreate}>
@@ -1714,6 +1800,7 @@ export default function FlockLedgerApp({
                     }
                   }}><option value="Broiler">Broiler</option><option value="Kienyeji">Kienyeji</option></select></label>
                   <label>Batch ID<input name="batchCode" value={generatedBatchCode} readOnly aria-readonly="true" maxLength={64} placeholder="Generated from batch details" /><small className="generated-field-note">Generated automatically and cannot be edited.</small></label>
+                  {batchIdSettings?.configured && batchIdSettings.includeHouseIdentifier && <label>House ID<input name="houseIdentifier" value={batchHouseIdentifier} onChange={(event) => setBatchHouseIdentifier(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))} required maxLength={8} placeholder="e.g. A" /><small>Used in the batch ID; letters and numbers only.</small></label>}
                   <label>Date placed<input name="datePlaced" type="date" required value={batchDatePlaced} onChange={(event) => setBatchDatePlaced(event.target.value)} /></label>
                   <label>Birds received<input name="chicksReceived" type="number" min="1" step="1" required /></label>
                   <label>Birds ordered<input name="chicksOrdered" type="number" min="0" step="1" defaultValue="0" /></label>
@@ -1721,8 +1808,18 @@ export default function FlockLedgerApp({
                   <label>Rearing system<input name="rearingSystem" maxLength={64} placeholder="e.g. Deep litter" /></label>
                   <label>Source / supplier<input name="source" maxLength={128} placeholder="Optional" /></label>
                 </div>
+                {batchIdSettings?.configured && <p className="generated-field-note">{batchPreviewPending ? "Preparing batch ID preview…" : "The database assigns the next number when you create the batch. The preview may advance if another user creates a batch first."}</p>}
+                {isFarmOwner && <details className="batch-id-settings">
+                  <summary>Batch ID settings</summary>
+                  <div className="form-grid">
+                    <label>Farm prefix<input value={batchIdPrefix} onChange={(event) => setBatchIdPrefix(event.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 8))} minLength={2} maxLength={8} placeholder="RPF" /></label>
+                    <label className="checkbox-label"><input type="checkbox" checked={batchIdIncludeHouse} onChange={(event) => setBatchIdIncludeHouse(event.target.checked)} /> Include house ID in batch IDs</label>
+                  </div>
+                  <p className="generated-field-note">Use a 2–8 letter prefix. Settings apply only to this farm.</p>
+                  <button type="button" className="button button-quiet" onClick={() => void saveBatchIdSettings()} disabled={busy || !batchIdSettings}>{busy ? "Saving…" : "Save batch ID settings"}</button>
+                </details>}
                 {dialogError && <p className="inline-error" role="alert">{dialogError}</p>}
-                <div className="dialog-actions"><button type="button" className="button button-quiet" onClick={() => setDialog(null)}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || loadingDashboard || !generatedBatchCode}>{busy ? "Saving…" : loadingDashboard ? "Loading batches…" : "Create batch"}</button></div>
+                <div className="dialog-actions"><button type="button" className="button button-quiet" onClick={() => setDialog(null)}>Cancel</button><button type="submit" className="button button-primary" disabled={busy || loadingDashboard || !batchIdSettings || batchPreviewPending || !generatedBatchCode}>{busy ? "Saving…" : loadingDashboard ? "Loading batches…" : "Create batch"}</button></div>
               </form>
             ) : (
               <form
