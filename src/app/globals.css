@@ -3132,6 +3132,13 @@ main.app-shell .page-content .growth-records-page {
 
 .batch-id-settings > .generated-field-note { margin: 10px 0 12px; }
 
+.form-stack .form-field-help {
+  color: #89958b;
+  font-size: 10px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
 @media (max-width: 720px) {
   .batch-id-settings { padding: 13px; }
   .batch-id-settings .form-grid { grid-template-columns: minmax(0, 1fr); }

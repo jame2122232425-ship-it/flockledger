@@ -117,7 +117,7 @@ export function CashbookPage({
               <label>Amount (KES)<input name="amountKes" type="number" min="0.01" max="9999999999.99" step="0.01" required /></label>
               <label>Batch allocation (optional)<select name="batchId" defaultValue=""><option value="">Farm-wide / unallocated</option>{batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.batch_code}</option>)}</select></label>
               <label>Receipt / reference<input name="receiptNumber" maxLength={64} /></label>
-              <label className="field-span">Description<input name="details" maxLength={255} required placeholder="What was paid for or received?" /></label>
+              <label className="field-span">Description (optional)<input name="details" maxLength={255} placeholder="What was paid for or received?" /></label>
             </div>
             <div><button className="button button-primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save cashbook entry"}</button></div>
           </form>

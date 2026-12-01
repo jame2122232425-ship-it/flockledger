@@ -7,7 +7,7 @@ const createSchema = z.object({
   assetId: z.string().uuid().nullable().optional(),
   recordDate: z.iso.date(),
   house: z.string().trim().max(64).nullable().optional(),
-  description: z.string().trim().min(1).max(255),
+  description: z.string().trim().max(255).optional().default(""),
   workDone: z.string().trim().max(2000).nullable().optional(),
   serviceProvider: z.string().trim().max(128).nullable().optional(),
   status: z.enum(["reported", "in_progress", "completed"]).default("reported"),

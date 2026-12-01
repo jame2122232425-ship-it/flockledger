@@ -223,7 +223,7 @@ export const editableResources: Record<string, EditableResource> = {
     editableFields: {
       recordDate: date("record_date"),
       house: text("house", 64),
-      description: requiredText("description", 255),
+      description: text("description", 255),
       workDone: text("work_done", 2000),
       serviceProvider: text("service_provider", 128),
       status: field("status", z.enum(["reported", "in_progress", "completed"])),

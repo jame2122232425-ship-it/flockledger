@@ -414,13 +414,14 @@ export function InventoryPage({
                     </label>
                   )}
                   <label>
-                    Lot number
+                    Lot number (code on the product pack)
                     <input
                       name="lotNumber"
                       list="inventory-movement-lots"
                       maxLength={128}
                       required={movementItem?.category === "medicine_vaccine"}
                     />
+                    <small className="form-field-help">A lot is a group of the same product made together and identified by a code on its packaging. It helps track stock and expiry.</small>
                     <datalist id="inventory-movement-lots">
                       {movementLots.map((lot) => <option key={lot.lot_number} value={lot.lot_number} />)}
                     </datalist>
@@ -488,8 +489,9 @@ export function InventoryPage({
                 {adjustmentItem?.category === "medicine_vaccine" && (
                   <>
                     <label>
-                      Lot number
+                      Lot number (code on the product pack)
                       <input name="lotNumber" list="inventory-adjustment-lots" required maxLength={128} />
+                      <small className="form-field-help">This manufacturer or supplier code identifies the product batch so its stock and expiry can be tracked.</small>
                       <datalist id="inventory-adjustment-lots">
                         {adjustmentLots.map((lot) => <option key={lot.lot_number} value={lot.lot_number} />)}
                       </datalist>

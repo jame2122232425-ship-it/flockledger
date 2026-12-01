@@ -203,7 +203,7 @@ export function HealthIncidentsPage({
               <label>Product / vaccine<input name="productName" maxLength={128} /></label>
               <label>Reason or disease<input name="diseaseReason" maxLength={128} /></label>
               <label>Strength / details<input name="productDetails" maxLength={128} /></label>
-              <label>Product lot<input name="lotNumber" maxLength={128} /></label>
+              <label>Product lot number<input name="lotNumber" maxLength={128} /><small className="form-field-help">The code printed on the medicine or vaccine package that identifies its manufacturing batch.</small></label>
               <label>Product expiry<input name="productExpiryDate" type="date" /></label>
               <label>Dose and route<input name="doseRoute" maxLength={128} placeholder="As prescribed or on the label" /></label>
               <label>Birds affected<input name="birdsAffected" type="number" min="0" step="1" /></label>

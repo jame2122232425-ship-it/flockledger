@@ -13,7 +13,7 @@ const createSchema = z.object({
   farmId: z.string().uuid(),
   batchId: z.string().uuid().nullable().optional(),
   entryDate: z.iso.date(),
-  details: z.string().trim().min(1).max(255),
+  details: z.string().trim().max(255).optional().default(""),
   category: z.string().trim().min(1).max(64),
   receiptNumber: z.string().trim().max(64).nullable().optional(),
   moneyInKes: z.number().min(0).default(0),
