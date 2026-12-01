@@ -3080,3 +3080,59 @@ main.app-shell .page-content .growth-records-page {
   .cashbook-page > .table-card { padding: 0; }
   .cashbook-page .table-toolbar { padding: 13px 15px; }
 }
+
+.batch-id-settings {
+  padding: 14px 16px;
+  border: 1px solid #e2e9e1;
+  border-radius: 11px;
+  background: #fbfcfa;
+}
+
+.batch-id-settings summary {
+  color: #3f5946;
+  font-size: 12px;
+  font-weight: 680;
+  cursor: pointer;
+}
+
+.batch-id-settings[open] summary { margin-bottom: 14px; }
+.batch-id-settings .form-grid { align-items: end; gap: 12px 18px; }
+.batch-id-settings .form-grid > label:not(.checkbox-label) { min-width: 0; }
+
+.form-stack .batch-id-settings .checkbox-label {
+  display: flex;
+  min-width: 0;
+  min-height: 43px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0 12px;
+  color: #526257;
+  border: 1px solid #e2e9e1;
+  border-radius: 9px;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.form-stack .batch-id-settings .checkbox-label input[type="checkbox"] {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #28764b;
+  cursor: pointer;
+}
+
+.batch-id-settings > .generated-field-note { margin: 10px 0 12px; }
+
+@media (max-width: 720px) {
+  .batch-id-settings { padding: 13px; }
+  .batch-id-settings .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
