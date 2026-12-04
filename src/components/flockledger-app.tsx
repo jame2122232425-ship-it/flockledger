@@ -1107,6 +1107,7 @@ export default function FlockLedgerApp({
       rearingSystem: String(form.get("rearingSystem") ?? "").trim() || null,
       datePlaced: String(form.get("datePlaced") ?? ""),
       source: String(form.get("source") ?? "").trim() || null,
+      strain: String(form.get("strain") ?? "").trim(),
       chicksOrdered: Number(form.get("chicksOrdered") || 0),
       chicksReceived: Number(form.get("chicksReceived") || 0),
     };
@@ -1799,6 +1800,7 @@ export default function FlockLedgerApp({
                       setBatchType(event.target.value);
                     }
                   }}><option value="Broiler">Broiler</option><option value="Kienyeji">Kienyeji</option></select></label>
+                  <label className="field-span">Breed <span className="field-note">Required</span><input name="strain" required autoFocus maxLength={128} placeholder="e.g. Cobb 500, Kuroiler, Sasso" /><small>Enter the breed for this batch.</small></label>
                   <label>Batch ID<input name="batchCode" value={generatedBatchCode} readOnly aria-readonly="true" maxLength={64} placeholder="Generated from batch details" /><small className="generated-field-note">Generated automatically and cannot be edited.</small></label>
                   {batchIdSettings?.configured && batchIdSettings.includeHouseIdentifier && <label>House ID<input name="houseIdentifier" value={batchHouseIdentifier} onChange={(event) => setBatchHouseIdentifier(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))} required maxLength={8} placeholder="e.g. A" /><small>Used in the batch ID; letters and numbers only.</small></label>}
                   <label>Date placed<input name="datePlaced" type="date" required value={batchDatePlaced} onChange={(event) => setBatchDatePlaced(event.target.value)} /></label>
