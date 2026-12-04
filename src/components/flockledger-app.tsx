@@ -1594,6 +1594,7 @@ export default function FlockLedgerApp({
               <div>
                 <p className="eyebrow">{dialog === "farm" ? "CONTROLLED ONBOARDING" : dialog === "batch" ? "FLOCK MANAGEMENT" : dialog === "team" ? "OWNER CONTROLS" : "DAILY HOUSE LOG"}</p>
                 <h2 id="dialog-title">{dialog === "farm" ? "Apply for a farm" : dialog === "batch" ? "Start a new batch" : dialog === "team" ? "Manage your team" : "Record today’s activity"}</h2>
+                {dialog === "batch" && <p className="dialog-description">Set the flock identity and placement details to start tracking this batch.</p>}
                 {dialog === "daily" && <p className="dialog-description">Choose a flock and date, then record what happened in the house.</p>}
                 {dialog === "team" && <p className="dialog-description">Invite staff, manage roles, and control what each person can access.</p>}
               </div>
@@ -1793,24 +1794,32 @@ export default function FlockLedgerApp({
                 <div className="dialog-actions"><button type="button" className="button button-quiet" onClick={() => setDialog(null)}>Cancel</button><button type="submit" className="button button-primary" disabled={busy}>{busy ? "Creating farm…" : "Create farm"}</button></div>
               </form>
             ) : dialog === "batch" ? (
-              <form className="form-stack dialog-form" onSubmit={handleBatchCreate}>
-                <div className="form-grid">
-                  <label>Batch type<select name="batchType" value={batchType} onChange={(event) => {
-                    if (event.target.value === "Broiler" || event.target.value === "Kienyeji") {
-                      setBatchType(event.target.value);
-                    }
-                  }}><option value="Broiler">Broiler</option><option value="Kienyeji">Kienyeji</option></select></label>
-                  <label className="field-span">Breed <span className="field-note">Required</span><input name="strain" required autoFocus maxLength={128} placeholder="e.g. Cobb 500, Kuroiler, Sasso" /><small>Enter the breed for this batch.</small></label>
-                  <label>Batch ID<input name="batchCode" value={generatedBatchCode} readOnly aria-readonly="true" maxLength={64} placeholder="Generated from batch details" /><small className="generated-field-note">Generated automatically and cannot be edited.</small></label>
-                  {batchIdSettings?.configured && batchIdSettings.includeHouseIdentifier && <label>House ID<input name="houseIdentifier" value={batchHouseIdentifier} onChange={(event) => setBatchHouseIdentifier(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))} required maxLength={8} placeholder="e.g. A" /><small>Used in the batch ID; letters and numbers only.</small></label>}
-                  <label>Date placed<input name="datePlaced" type="date" required value={batchDatePlaced} onChange={(event) => setBatchDatePlaced(event.target.value)} /></label>
-                  <label>Birds received<input name="chicksReceived" type="number" min="1" step="1" required /></label>
-                  <label>Birds ordered<input name="chicksOrdered" type="number" min="0" step="1" defaultValue="0" /></label>
-                  <label>House<input name="house" maxLength={64} placeholder="e.g. House 1" value={batchHouse} onChange={(event) => setBatchHouse(event.target.value)} /></label>
-                  <label>Rearing system<input name="rearingSystem" maxLength={64} placeholder="e.g. Deep litter" /></label>
-                  <label>Source / supplier<input name="source" maxLength={128} placeholder="Optional" /></label>
-                </div>
-                {batchIdSettings?.configured && <p className="generated-field-note">{batchPreviewPending ? "Preparing batch ID preview…" : "The database assigns the next number when you create the batch. The preview may advance if another user creates a batch first."}</p>}
+              <form className="form-stack dialog-form batch-registration-form" onSubmit={handleBatchCreate}>
+                <section className="batch-form-section" aria-labelledby="batch-identity-heading">
+                  <div className="batch-form-section-heading"><span>01</span><div><h3 id="batch-identity-heading">Flock identity</h3><p>Choose the bird type and enter its breed.</p></div></div>
+                  <div className="form-grid">
+                    <label>Batch type<select name="batchType" value={batchType} onChange={(event) => {
+                      if (event.target.value === "Broiler" || event.target.value === "Kienyeji") {
+                        setBatchType(event.target.value);
+                      }
+                    }}><option value="Broiler">Broiler</option><option value="Kienyeji">Kienyeji</option></select></label>
+                    <label className="batch-breed-field"><span className="batch-field-label">Breed <span className="required-tag">Required</span></span><input name="strain" required autoFocus maxLength={128} placeholder="e.g. Cobb 500, Kuroiler, Sasso" /><small>Use the breed name shown by your supplier.</small></label>
+                  </div>
+                </section>
+                <section className="batch-form-section" aria-labelledby="batch-placement-heading">
+                  <div className="batch-form-section-heading"><span>02</span><div><h3 id="batch-placement-heading">Placement details</h3><p>Record when the flock arrived and where it is housed.</p></div></div>
+                  <div className="form-grid">
+                    <label>Batch ID<input name="batchCode" value={generatedBatchCode} readOnly aria-readonly="true" maxLength={64} placeholder="Generated from batch details" /><small className="generated-field-note">Generated automatically and cannot be edited.</small></label>
+                    {batchIdSettings?.configured && batchIdSettings.includeHouseIdentifier && <label>House ID<input name="houseIdentifier" value={batchHouseIdentifier} onChange={(event) => setBatchHouseIdentifier(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))} required maxLength={8} placeholder="e.g. A" /><small>Used in the batch ID; letters and numbers only.</small></label>}
+                    <label>Date placed<input name="datePlaced" type="date" required value={batchDatePlaced} onChange={(event) => setBatchDatePlaced(event.target.value)} /></label>
+                    <label>Birds received<input name="chicksReceived" type="number" min="1" step="1" required /></label>
+                    <label>Birds ordered<input name="chicksOrdered" type="number" min="0" step="1" defaultValue="0" /></label>
+                    <label>House<input name="house" maxLength={64} placeholder="e.g. House 1" value={batchHouse} onChange={(event) => setBatchHouse(event.target.value)} /></label>
+                    <label>Rearing system<input name="rearingSystem" maxLength={64} placeholder="e.g. Deep litter" /></label>
+                    <label>Source / supplier<input name="source" maxLength={128} placeholder="Optional" /></label>
+                  </div>
+                </section>
+                {batchIdSettings?.configured && <p className="generated-field-note batch-id-preview-note">{batchPreviewPending ? "Preparing batch ID preview…" : "The database assigns the next number when you create the batch. The preview may advance if another user creates a batch first."}</p>}
                 {isFarmOwner && <details className="batch-id-settings">
                   <summary>Batch ID settings</summary>
                   <div className="form-grid">
