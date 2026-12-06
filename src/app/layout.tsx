@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { connection } from "next/server";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import "./inventory-alerts.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-sans",
@@ -16,13 +18,22 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+async function RequestRenderedContent({ children }: Readonly<{ children: ReactNode }>) {
+  await connection();
+  return children;
+}
+
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html
       lang="en"
       className={`${plusJakartaSans.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col" suppressHydrationWarning>{children}</body>
+      <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <Suspense fallback={<div className="min-h-screen" aria-busy="true" />}>
+          <RequestRenderedContent>{children}</RequestRenderedContent>
+        </Suspense>
+      </body>
     </html>
   );
 }

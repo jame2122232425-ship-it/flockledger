@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { apiError, isUuid } from "@/lib/api";
+import { apiError, isUuid, readJsonBody } from "@/lib/api";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getAppUrl } from "@/lib/app-url";
 import { createHash, randomBytes } from "node:crypto";
+import { consumeAuthAttempt } from "@/lib/auth-rate-limit";
 import {
-  attemptKey,
-  getClientIp,
   payloadHash,
   requireIdempotencyKey,
 } from "@/lib/security";
@@ -108,12 +107,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (!isUuid(farmId)) return apiError("Invalid farm ID.", 400);
   const idempotencyKey = requireIdempotencyKey(request);
   if (!idempotencyKey) return apiError("Provide an Idempotency-Key header.", 400);
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError("Request body must be valid JSON.", 400);
-  }
+  const bodyResult = await readJsonBody(request, 64 * 1024);
+  if (!bodyResult.ok) return apiError(bodyResult.message, bodyResult.status);
+  const body: unknown = bodyResult.value;
   const parsed = invitationSchema.safeParse(body);
   if (!parsed.success) return apiError("Provide a valid email and staff role.", 400);
   const appUrl = getAppUrl();
@@ -123,11 +119,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const supabase = await createSupabaseServerClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return apiError("Authentication required.", 401);
-    const keyHash = attemptKey(getClientIp(request), user.id);
-    const { data: allowed, error: limitError } = await supabase.rpc(
-      "check_auth_attempt",
-      { p_scope: "staff-invite", p_key_hash: keyHash, p_limit: 20, p_window_seconds: 3600 },
-    );
+    const { allowed, error: limitError } = await consumeAuthAttempt({
+      request,
+      scope: "staff-invite",
+      identity: user.id,
+      identityLimit: 20,
+      identityWindowSeconds: 3600,
+      ipLimit: 60,
+      ipWindowSeconds: 3600,
+    });
     if (limitError) return apiError("Staff provisioning is temporarily unavailable.", 503);
     if (!allowed) return apiError("Too many staff invitations. Try again later.", 429);
 

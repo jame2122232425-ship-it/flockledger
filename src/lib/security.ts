@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
 
 export function getRequestId(request: NextRequest) {
@@ -49,11 +50,11 @@ export function payloadHash(payload: unknown) {
 }
 
 export function getClientIp(request: NextRequest) {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? request.headers.get("x-real-ip")
-    ?? "unknown";
-}
+  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.trim();
+  if (vercelIp && isIP(vercelIp)) return vercelIp;
 
-export function attemptKey(...parts: string[]) {
-  return createHash("sha256").update(parts.join("|"), "utf8").digest("hex");
+  // The Vercel deployment is expected to supply this platform-managed header.
+  // Never fall back to generic forwarding headers that a client or unknown
+  // proxy may control. A shared unknown bucket is safer than caller-selected IPs.
+  return process.env.NODE_ENV === "development" ? "127.0.0.1" : "unknown";
 }

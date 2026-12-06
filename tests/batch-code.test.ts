@@ -6,6 +6,7 @@ const batchInput = {
   farmId: "11111111-1111-4111-8111-111111111111",
   batchCode: "BAT-0D4E7C3D",
   batchType: "Broiler",
+  strain: "Cobb 500",
   datePlaced: "2026-11-12",
   chicksReceived: 100,
 };

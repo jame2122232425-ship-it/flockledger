@@ -27,6 +27,33 @@ Supabase backup/PITR plan has not yet been confirmed.
 
 ## Secrets and environments
 
+### Smart daily record monitoring scheduler
+
+The monitoring worker is exposed at `GET /api/cron/daily-record-monitoring` and
+requires `Authorization: Bearer <CRON_SECRET>`. Configure a random secret of at
+least 32 characters in the hosting provider's protected environment settings.
+The route returns `503` if the secret is missing or too short and `401` for an
+invalid token. Schedule the endpoint every five minutes using the hosting
+provider's authenticated HTTP cron facility. The worker uses a bounded batch
+size and deduplicates each recipient/stage in the database, so overlapping or
+retried requests do not send duplicate reminders.
+
+Vercel Cron Jobs can invoke this GET endpoint and pass `CRON_SECRET` as a bearer
+token. A five-minute schedule requires Vercel Pro or Enterprise: Vercel Hobby
+allows only one invocation per day and has up to 59 minutes of timing variance.
+Verify the connected project's plan before configuring the interval. This
+application repository does not currently contain a Vercel cron declaration.
+The database migration, application deployment, secret configuration, and
+scheduler activation are separate release steps; completing one does not
+complete the others.
+
+This repository does not contain verified Vercel project metadata or an
+existing scheduler configuration. Before enabling the feature in a hosted
+environment, verify the connected project and configure its scheduler through
+that project's deployment settings. Do not treat this endpoint as scheduled
+until a successful authenticated invocation and resulting database records
+have been verified in a non-production environment.
+
 - Keep separate Supabase projects and credentials for local development,
   staging, and production.
 - Configure `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,

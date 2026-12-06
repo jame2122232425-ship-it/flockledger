@@ -5,6 +5,15 @@ import { request } from "@/lib/client/request";
 import { formatNumber, shortDate, todayInNairobi } from "@/lib/format";
 import type { FarmBatch } from "@/lib/farm/types";
 
+type InventoryAlert = {
+  id: string;
+  item_id: string;
+  alert_type: string;
+  message: string;
+  is_acknowledged: boolean;
+  created_at: string;
+};
+
 type InventoryLot = {
   lot_number: string;
   expiry_date: string | null;
@@ -101,6 +110,8 @@ export function InventoryPage({
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [adjustmentRequests, setAdjustmentRequests] = useState<InventoryAdjustmentRequest[]>([]);
+  const [alerts, setAlerts] = useState<InventoryAlert[]>([]);
+  const [forecasts, setForecasts] = useState<Record<string, { avg_daily_consumption: number; projected_days_remaining: number | null }>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -116,20 +127,38 @@ export function InventoryPage({
 
   const loadInventory = useCallback(async (signal?: AbortSignal) => {
     const params = new URLSearchParams({ farmId, page: "1", pageSize: "100" });
-    const [inventoryResult, movementResult, requestResult] = await Promise.all([
+    const [inventoryResult, movementResult, requestResult, alertResult] = await Promise.all([
       request<{ data: InventoryItem[] }>(`/api/inventory?${params}`, { signal }),
       request<{ data: InventoryMovement[] }>(`/api/stock-movements?${params}`, { signal }),
       request<{ data: InventoryAdjustmentRequest[] }>(
         `/api/inventory-adjustment-requests?${params}`,
         { signal },
       ),
+      request<{ data: InventoryAlert[] }>(`/api/inventory/alerts?farmId=${farmId}`, { signal }),
     ]);
     if (!signal?.aborted) {
       setItems(inventoryResult.data);
       setMovements(movementResult.data);
       setAdjustmentRequests(requestResult.data);
+      setAlerts(alertResult.data);
+
+      const batchId = batches.find(b => b.status === "running")?.id;
+      if (batchId) {
+        request<{ data: { item_id: string; avg_daily_consumption: number; projected_days_remaining: number | null }[] }>(
+          `/api/inventory/forecast?farmId=${farmId}&batchId=${batchId}`,
+          { signal }
+        ).then(res => {
+          if (!signal?.aborted) {
+            const newForecasts: Record<string, { avg_daily_consumption: number; projected_days_remaining: number | null }> = {};
+            res.data.forEach(f => {
+              newForecasts[f.item_id] = { avg_daily_consumption: f.avg_daily_consumption, projected_days_remaining: f.projected_days_remaining };
+            });
+            setForecasts(newForecasts);
+          }
+        }).catch(console.error);
+      }
     }
-  }, [farmId]);
+  }, [farmId, batches]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -301,6 +330,22 @@ export function InventoryPage({
     }
   }
 
+  async function acknowledgeAlert(alertId: string) {
+    setBusy(true);
+    try {
+      await request("/api/inventory/alerts", {
+        method: "PUT",
+        body: JSON.stringify({ alertId, farmId }),
+      });
+      setNotice("Alert acknowledged.");
+      await refreshAfterMutation("Alert acknowledged");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not acknowledge alert.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const adjustmentItem = items.find((item) => item.item_id === adjustmentItemId);
   const movementItem = items.find((item) => item.item_id === movementItemId);
   const batchNames = new Map(batches.map((batch) => [batch.id, batch.batch_code] as const));
@@ -326,6 +371,22 @@ export function InventoryPage({
       </div>
       {notice && <div className="notice success-notice" role="status">{notice}</div>}
       {error && <div className="notice error-notice" role="alert">{error}</div>}
+
+      {alerts.length > 0 && (
+        <section className="content-card inventory-alerts-card">
+          <div className="card-heading"><div><p className="eyebrow">ATTENTION</p><h2>Inventory alerts</h2></div></div>
+          <ul className="inventory-alerts-list">
+            {alerts.map((alert) => (
+              <li key={alert.id} className="inventory-alert-item">
+                <div className="inventory-alert-content">
+                  <p><strong>{alert.alert_type.replace("_", " ").toUpperCase()}:</strong> {alert.message}</p>
+                </div>
+                <button className="button button-quiet" type="button" onClick={() => void acknowledgeAlert(alert.id)}>Acknowledge</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="inventory-summary-grid" aria-label="Inventory alerts">
         <article><span>Inventory items</span><strong>{items.length}</strong></article>
@@ -535,7 +596,19 @@ export function InventoryPage({
                         <strong>{item.name}</strong>
                         <small>{item.unit}{item.sku ? ` · ${item.sku}` : ""}{item.is_active === false ? " · inactive" : ""}</small>
                       </td>
-                      <td>{formatNumber(Number(item.balance), 3)}</td>
+                      <td>
+                        {formatNumber(Number(item.balance), 3)}
+                        {forecasts[item.item_id] && (
+                          <div className="inventory-forecast-hint">
+                            <small>
+                              {formatNumber(forecasts[item.item_id].avg_daily_consumption, 2)} {item.unit}/day
+                              {forecasts[item.item_id].projected_days_remaining !== null && (
+                                <> · ~{Math.floor(forecasts[item.item_id].projected_days_remaining!)} days left</>
+                              )}
+                            </small>
+                          </div>
+                        )}
+                      </td>
                       <td>{item.soonest_expiry_date ? shortDate(item.soonest_expiry_date) : "—"}</td>
                       <td><span className={`team-status inventory-status ${item.status.toLowerCase()}`}>{item.status.replaceAll("_", " ")}</span></td>
                     </tr>

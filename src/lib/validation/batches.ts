@@ -14,7 +14,7 @@ export const batchCreateSchema = z
     houseIdentifier: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{1,8}$/, "House identifier must use 1–8 letters or numbers without spaces.").nullable().optional(),
     datePlaced: z.iso.date(),
     source: z.string().trim().max(128).nullable().optional(),
-    strain: z.string().trim().max(128).nullable().optional(),
+    strain: z.string().trim().min(1).max(128),
     chicksOrdered: z.number().int().min(0).default(0),
     chicksReceived: z.number().int().positive(),
     remarks: z.string().trim().max(2000).nullable().optional(),

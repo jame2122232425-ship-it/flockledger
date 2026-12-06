@@ -1,19 +1,18 @@
+import { readJsonBody } from "@/lib/api";
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { signUpSchema } from "@/lib/validation/auth";
-import { attemptKey, getClientIp, getRequestId } from "@/lib/security";
+import { getRequestId } from "@/lib/security";
+import { consumeAuthAttempt } from "@/lib/auth-rate-limit";
 
 export async function POST(request: NextRequest) {
   const requestId = getRequestId(request);
   const errorResponse = (message: string, status: number) =>
     NextResponse.json({ error: message }, { status, headers: { "x-request-id": requestId } });
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse("Request body must be valid JSON.", 400);
-  }
+  const bodyResult = await readJsonBody(request, 16 * 1024);
+  if (!bodyResult.ok) return errorResponse(bodyResult.message, bodyResult.status);
+  const body: unknown = bodyResult.value;
 
   const parsed = signUpSchema.safeParse(body);
   if (!parsed.success) {
@@ -22,11 +21,15 @@ export async function POST(request: NextRequest) {
 
   try {
     const supabase = await createSupabaseServerClient();
-    const keyHash = attemptKey(getClientIp(request), parsed.data.email.toLowerCase());
-    const { data: allowed, error: limitError } = await supabase.rpc(
-      "check_auth_attempt",
-      { p_scope: "sign-up", p_key_hash: keyHash, p_limit: 5, p_window_seconds: 3600 },
-    );
+    const { allowed, error: limitError } = await consumeAuthAttempt({
+      request,
+      scope: "sign-up",
+      identity: parsed.data.email,
+      identityLimit: 5,
+      identityWindowSeconds: 3600,
+      ipLimit: 20,
+      ipWindowSeconds: 3600,
+    });
     if (limitError) return errorResponse("Account creation is temporarily unavailable.", 503);
     if (!allowed) return errorResponse("Too many account creation attempts. Try again later.", 429);
 
@@ -37,11 +40,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (error) {
-      await supabase.rpc("record_auth_attempt", {
-        p_scope: "sign-up",
-        p_key_hash: keyHash,
-        p_window_seconds: 3600,
-      });
       const code = error.code ?? "";
       console.error("Supabase sign-up failed:", { status: error.status, code, requestId });
 

@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/api";
 import { NextRequest, NextResponse } from "next/server";
 import { passwordUpdateSchema } from "@/lib/validation/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -8,12 +9,9 @@ export async function POST(request: NextRequest) {
   const errorResponse = (message: string, status: number) =>
     NextResponse.json({ error: message }, { status, headers: { "x-request-id": requestId } });
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse("Request body must be valid JSON.", 400);
-  }
+  const bodyResult = await readJsonBody(request, 16 * 1024);
+  if (!bodyResult.ok) return errorResponse(bodyResult.message, bodyResult.status);
+  const body: unknown = bodyResult.value;
 
   const parsed = passwordUpdateSchema.safeParse(body);
   if (!parsed.success) return errorResponse("Choose a password with at least 8 characters.", 400);

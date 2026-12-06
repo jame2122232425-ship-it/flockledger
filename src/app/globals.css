@@ -496,6 +496,57 @@ tbody tr:hover { background: #fcfdfb; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+/* Smart daily record monitoring */
+.daily-monitoring-panel { margin-bottom: 18px; padding: 18px; }
+.daily-monitoring-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.daily-monitoring-header .eyebrow { margin-bottom: 6px; }
+.daily-monitoring-header h2 { margin: 0; color: #2f3c33; font-size: 18px; letter-spacing: -.45px; }
+.daily-monitoring-subtitle { margin: 5px 0 0; color: #879188; font-size: 11px; }
+.daily-monitoring-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 17px; }
+.daily-monitoring-metrics article { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid #e8ece6; border-radius: 10px; background: #fbfcfa; }
+.daily-monitoring-metrics article span { color: #77837a; font-size: 10px; }
+.daily-monitoring-metrics article strong { color: #35473a; font-size: 20px; line-height: 1; }
+.daily-monitoring-list-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 10px; }
+.daily-monitoring-list-heading h3 { margin: 0; color: #455149; font-size: 12px; }
+.daily-monitoring-list-heading p { margin: 4px 0 0; color: #929a94; font-size: 10px; }
+.daily-monitoring-list-heading > span { color: #7e8a80; font-size: 10px; }
+.daily-monitoring-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #e9ede7; border-radius: 10px; }
+.daily-monitoring-table { width: 100%; min-width: 740px; border-collapse: collapse; text-align: left; }
+.daily-monitoring-table th { padding: 10px 12px; color: #7b877e; background: #f8faf7; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.daily-monitoring-table td { padding: 11px 12px; color: #56635a; border-top: 1px solid #edf0eb; font-size: 10px; vertical-align: middle; }
+.daily-monitoring-table td strong, .daily-monitoring-table td small { display: block; }
+.daily-monitoring-table td strong { color: #39483d; font-size: 10px; }
+.daily-monitoring-table td small { margin-top: 4px; color: #89938b; font-size: 9px; }
+.daily-monitoring-status { display: inline-flex; padding: 4px 8px; color: #69766d; border-radius: 99px; background: #eef1ed; font-size: 9px; font-weight: 700; text-transform: capitalize; white-space: nowrap; }
+.daily-monitoring-status.due { color: #846e36; background: #fbf4df; }
+.daily-monitoring-status.overdue, .daily-monitoring-status.late { color: #9c4a3f; background: #fff0ed; }
+.daily-monitoring-status.submitted { color: #47704e; background: #eaf4e8; }
+.daily-monitoring-status.not_applicable { color: #707b72; background: #eef1ed; }
+.daily-monitoring-time { color: #9b6258 !important; white-space: nowrap; }
+.daily-monitoring-reminders { min-width: 145px; }
+.daily-monitoring-reminders span { display: block; margin: 2px 0; color: #718174; font-size: 9px; }
+.daily-monitoring-record-button { min-height: 32px; padding: 0 10px; font-size: 10px; white-space: nowrap; }
+.daily-monitoring-empty { margin: 0; padding: 18px 12px; color: #89938b; border: 1px dashed #e1e7df; border-radius: 9px; font-size: 11px; text-align: center; }
+.daily-monitoring-settings { margin-top: 14px; padding: 12px 14px; border: 1px solid #e5ebe3; border-radius: 10px; background: #fbfcfa; }
+.daily-monitoring-settings summary { color: #425449; font-size: 11px; font-weight: 700; cursor: pointer; }
+.daily-monitoring-settings-copy { margin: 8px 0 12px; color: #838d85; font-size: 10px; line-height: 1.5; }
+.daily-monitoring-settings-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px; }
+.daily-monitoring-settings-form label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #657269; font-size: 10px; font-weight: 650; }
+.daily-monitoring-settings-form input, .daily-monitoring-settings-form select { width: 100%; min-width: 0; min-height: 38px; padding: 0 9px; color: #405046; border: 1px solid #e1e6e0; border-radius: 7px; background: #fff; font: inherit; font-size: 11px; }
+.daily-monitoring-settings-form .button { min-height: 38px; padding: 0 12px; font-size: 10px; white-space: nowrap; }
+.daily-monitoring-settings-notice { margin: 10px 0 0; color: #55765b; font-size: 10px; line-height: 1.5; }
+
+@media (max-width: 720px) {
+  .daily-monitoring-settings-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .daily-monitoring-panel { padding: 14px; }
+  .daily-monitoring-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .daily-monitoring-metrics article { padding: 11px; }
+  .daily-monitoring-settings-form { grid-template-columns: 1fr; }
+  .daily-monitoring-settings-form .button { width: 100%; }
+}
+
 .revenue-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .revenue-filter-card { margin-bottom: 15px; padding: 14px; }
 .revenue-filter-grid { display: grid; grid-template-columns: repeat(5, minmax(110px, 1fr)) auto; align-items: end; gap: 10px; }

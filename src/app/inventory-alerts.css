@@ -1,0 +1,33 @@
+.inventory-alerts-card {
+  margin-bottom: 20px;
+  padding: 18px;
+  border: 1px solid #efd1ca;
+  border-radius: 11px;
+  background: #fff7f5;
+  box-shadow: 0 2px 6px rgba(27, 45, 31, .018);
+}
+
+.inventory-alerts-list {
+  display: grid;
+  gap: 12px;
+  margin: 15px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid #efd1ca;
+}
+
+.inventory-alert-content p {
+  margin: 0;
+  color: #a74b3d;
+  font-size: 12px;
+}

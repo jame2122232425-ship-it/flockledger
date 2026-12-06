@@ -32,5 +32,6 @@ export function isProtectedApiPath(pathname: string) {
       "/api/auth/session",
       "/api/staff/setup/verify",
       "/api/staff/setup/password",
+      "/api/cron/daily-record-monitoring",
     ].includes(pathname);
 }

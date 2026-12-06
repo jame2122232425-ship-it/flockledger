@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { apiError } from "@/lib/api";
+import { apiError, readJsonBody } from "@/lib/api";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type RouteContext = { params: Promise<{ farmId: string }> };
@@ -40,8 +40,9 @@ export async function PUT(request: NextRequest, context: RouteContext) {
   const { farmId } = await context.params;
   const parsedFarmId = farmIdSchema.safeParse(farmId);
   if (!parsedFarmId.success) return apiError("Provide a valid farm ID.", 400);
-  let body: unknown;
-  try { body = await request.json(); } catch { return apiError("Request body must be valid JSON.", 400); }
+  const bodyResult = await readJsonBody(request, 64 * 1024);
+  if (!bodyResult.ok) return apiError(bodyResult.message, bodyResult.status);
+  const body: unknown = bodyResult.value;
   const parsedBody = settingsSchema.safeParse(body);
   if (!parsedBody.success) {
     return NextResponse.json({ error: "Provide a 2–8 letter prefix and a valid house identifier setting." }, { status: 400 });

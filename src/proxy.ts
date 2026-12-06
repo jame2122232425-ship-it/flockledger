@@ -2,8 +2,50 @@ import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 import { getRequestId, isProtectedApiPath, validateSameOrigin } from "@/lib/proxy-security";
 
+const MAX_API_BODY_BYTES = 64 * 1024;
+
 export async function proxy(request: NextRequest) {
+  if (!request.nextUrl.pathname.startsWith("/api/")) {
+    const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+    const developmentScriptPolicy = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+    const contentSecurityPolicy = [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+      `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${developmentScriptPolicy}`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https://*.supabase.co",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+      "font-src 'self' data:",
+      ...(process.env.NODE_ENV === "production" ? ["upgrade-insecure-requests"] : []),
+    ].join("; ");
+
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-nonce", nonce);
+    requestHeaders.set("Content-Security-Policy", contentSecurityPolicy);
+
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set("Content-Security-Policy", contentSecurityPolicy);
+    return response;
+  }
+
   const requestId = getRequestId(request);
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+    const contentLength = request.headers.get("content-length");
+    if (contentLength !== null && (!/^\d+$/.test(contentLength) || Number(contentLength) > MAX_API_BODY_BYTES)) {
+      const tooLarge = Number(contentLength) > MAX_API_BODY_BYTES;
+      return NextResponse.json(
+        { error: tooLarge ? "Request body is too large." : "Invalid Content-Length header." },
+        {
+          status: tooLarge ? 413 : 400,
+          headers: { "x-request-id": requestId },
+        },
+      );
+    }
+  }
+
   if (!validateSameOrigin(request)) {
     return NextResponse.json(
       { error: "Cross-origin request rejected." },
@@ -61,5 +103,14 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/api/:path*",
+  matcher: [
+    "/api/:path*",
+    {
+      source: "/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)",
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
+  ],
 };

@@ -160,11 +160,11 @@ describe("inventory adjustment workflow", () => {
     fireEvent.change(await screen.findByLabelText("Inventory item"), {
       target: { value: medicineItem.item_id },
     });
-    expect((screen.getByLabelText("Lot number") as HTMLInputElement).required).toBe(true);
-    expect((screen.getByLabelText("Expiry date") as HTMLInputElement).required).toBe(true);
+    expect((screen.getByLabelText(/lot number/i) as HTMLInputElement).required).toBe(true);
+    expect((screen.getByLabelText(/expiry date/i) as HTMLInputElement).required).toBe(true);
 
     fireEvent.change(screen.getByLabelText("Movement type"), { target: { value: "issue" } });
-    expect((screen.getByLabelText("Lot number") as HTMLInputElement).required).toBe(true);
-    expect((screen.getByLabelText("Expiry date") as HTMLInputElement).required).toBe(false);
+    expect((screen.getByLabelText(/lot number/i) as HTMLInputElement).required).toBe(true);
+    expect((screen.getByLabelText(/expiry date/i) as HTMLInputElement).required).toBe(false);
   });
 });

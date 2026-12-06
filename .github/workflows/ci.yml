@@ -88,6 +88,9 @@ jobs:
       - name: Run tenant, role, financial, and audit verification
         run: psql -v ON_ERROR_STOP=1 -f tests/security-phase1a/rls.sql
 
+      - name: Verify smart daily record monitoring lifecycle and isolation
+        run: psql -v ON_ERROR_STOP=1 -f tests/smart-daily-monitoring.sql
+
       - name: Prove the RLS detector fails closed
         shell: bash
         run: |

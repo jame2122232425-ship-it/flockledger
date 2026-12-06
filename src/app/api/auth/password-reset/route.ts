@@ -1,20 +1,19 @@
+import { readJsonBody } from "@/lib/api";
 import { NextRequest, NextResponse } from "next/server";
 import { getAppUrl } from "@/lib/app-url";
 import { passwordResetRequestSchema } from "@/lib/validation/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { attemptKey, getClientIp, getRequestId } from "@/lib/security";
+import { getRequestId } from "@/lib/security";
+import { consumeAuthAttempt } from "@/lib/auth-rate-limit";
 
 export async function POST(request: NextRequest) {
   const requestId = getRequestId(request);
   const errorResponse = (message: string, status: number) =>
     NextResponse.json({ error: message }, { status, headers: { "x-request-id": requestId } });
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return errorResponse("Request body must be valid JSON.", 400);
-  }
+  const bodyResult = await readJsonBody(request, 16 * 1024);
+  if (!bodyResult.ok) return errorResponse(bodyResult.message, bodyResult.status);
+  const body: unknown = bodyResult.value;
 
   const parsed = passwordResetRequestSchema.safeParse(body);
   if (!parsed.success) return errorResponse("Provide a valid email address.", 400);
@@ -28,26 +27,23 @@ export async function POST(request: NextRequest) {
 
   try {
     const supabase = await createSupabaseServerClient();
-    const keyHash = attemptKey(getClientIp(request), parsed.data.email.toLowerCase());
-    const { data: allowed, error: limitError } = await supabase.rpc(
-      "check_auth_attempt",
-      { p_scope: "password-reset", p_key_hash: keyHash, p_limit: 5, p_window_seconds: 900 },
-    );
+    const { allowed, error: limitError } = await consumeAuthAttempt({
+      request,
+      scope: "password-reset",
+      identity: parsed.data.email,
+      identityLimit: 5,
+      identityWindowSeconds: 900,
+      ipLimit: 10,
+      ipWindowSeconds: 900,
+    });
     if (limitError) {
-      console.error("Password reset rate-limit check failed:", { code: limitError.code, requestId });
+      console.error("Password reset rate-limit check failed:", {
+        errorName: limitError instanceof Error ? limitError.name : "unknown",
+        requestId,
+      });
       return errorResponse("Password recovery is temporarily unavailable.", 503);
     }
     if (!allowed) return errorResponse("Too many password reset requests. Try again later.", 429);
-
-    const { error: recordError } = await supabase.rpc("record_auth_attempt", {
-      p_scope: "password-reset",
-      p_key_hash: keyHash,
-      p_window_seconds: 900,
-    });
-    if (recordError) {
-      console.error("Password reset attempt recording failed:", { code: recordError.code, requestId });
-      return errorResponse("Password recovery is temporarily unavailable.", 503);
-    }
 
     const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, { redirectTo });
     if (error) {

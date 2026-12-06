@@ -293,7 +293,7 @@ export function BatchesPage({
       <RecordDetailPage
         eyebrow="FLOCK MANAGEMENT"
         title={selectedBatch.batch_code}
-        subtitle={`${selectedBatch.batch_type}${selectedBatch.house ? ` · ${selectedBatch.house}` : ""}`}
+        subtitle={`${selectedBatch.batch_type}${details?.strain ? ` · ${details.strain}` : ""}${selectedBatch.house ? ` · ${selectedBatch.house}` : ""}`}
         onBack={() => setSelectedBatch(null)}
         variant="batch"
       >
@@ -310,7 +310,7 @@ export function BatchesPage({
         </section>
         {editingDetails && canEdit && selectedBatch.status === "running" && (
           <section className="content-card batch-edit-card">
-            <div className="card-heading"><div><p className="eyebrow">BATCH PROFILE</p><h2>Update batch details</h2><p>Adjust the house and source details. Placement counts and dates stay fixed after records are created.</p></div></div>
+            <div className="card-heading"><div><p className="eyebrow">BATCH PROFILE</p><h2>Update batch details</h2><p>Adjust the breed, house, and source details. Placement counts and dates stay fixed after records are created.</p></div></div>
             <form className="form-stack" onSubmit={async (event) => {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
@@ -343,7 +343,7 @@ export function BatchesPage({
                 <label>House<input name="house" maxLength={64} defaultValue={details?.house ?? ""} /></label>
                 <label>Rearing system<input name="rearingSystem" maxLength={64} defaultValue={details?.rearing_system ?? ""} /></label>
                 <label>Source / supplier<input name="source" maxLength={128} defaultValue={details?.source ?? ""} /></label>
-                <label>Strain<input name="strain" maxLength={128} defaultValue={details?.strain ?? ""} /></label>
+                <label>Breed<input name="strain" maxLength={128} defaultValue={details?.strain ?? ""} /></label>
                 <label className="field-span">Notes<textarea name="remarks" rows={3} maxLength={2000} defaultValue={details?.remarks ?? ""} /></label>
               </div>
               <div className="dialog-actions"><button className="button button-quiet" type="button" onClick={() => setEditingDetails(false)}>Cancel</button><button className="button button-primary" type="submit" disabled={editBusy || !details}>{editBusy ? "Saving…" : "Save details"}</button></div>
@@ -358,7 +358,7 @@ export function BatchesPage({
           <DetailField label="House ID" value={details?.house_identifier ?? "—"} />
           <DetailField label="Rearing system" value={details?.rearing_system ?? "—"} />
           <DetailField label="Source" value={details?.source ?? "—"} />
-          <DetailField label="Strain" value={details?.strain ?? "—"} />
+          <DetailField label="Breed" value={details?.strain ?? "—"} />
           <DetailField label="Chicks ordered" value={details ? formatNumber(details.chicks_ordered) : "—"} />
           <DetailField label="Birds placed" value={formatNumber((details ?? selectedBatch).chicks_received)} />
           <DetailField label="Age" value={(details ?? selectedBatch).status === "running" ? `Day ${formatNumber((details ?? selectedBatch).age_days)}` : "Closed"} />

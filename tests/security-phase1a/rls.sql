@@ -1602,8 +1602,91 @@ begin
     not has_function_privilege('anon', 'public.transition_subscription_status(uuid,text,uuid,text)', 'EXECUTE'),
     'anon cannot execute transition_subscription_status'
   );
+  perform pg_temp.assert_true(
+    not has_function_privilege('anon', 'public.check_auth_attempt(text,text,integer,integer)', 'EXECUTE'),
+    'anon cannot execute legacy check_auth_attempt'
+  );
+  perform pg_temp.assert_true(
+    not has_function_privilege('authenticated', 'public.record_auth_attempt(text,text,integer)', 'EXECUTE'),
+    'authenticated cannot execute legacy record_auth_attempt'
+  );
+  perform pg_temp.assert_true(
+    not has_function_privilege('anon', 'public.consume_auth_attempt_server(text,text,integer,integer)', 'EXECUTE'),
+    'anon cannot execute consume_auth_attempt_server'
+  );
+  perform pg_temp.assert_true(
+    not has_function_privilege('authenticated', 'public.consume_auth_attempt_server(text,text,integer,integer)', 'EXECUTE'),
+    'authenticated cannot execute consume_auth_attempt_server'
+  );
+  perform pg_temp.assert_true(
+    has_function_privilege('service_role', 'public.consume_auth_attempt_server(text,text,integer,integer)', 'EXECUTE'),
+    'service_role can execute consume_auth_attempt_server'
+  );
+  perform pg_temp.assert_true(
+    not has_table_privilege('anon', 'public.auth_attempt_limits', 'SELECT,INSERT,UPDATE,DELETE'),
+    'anon cannot directly access auth_attempt_limits'
+  );
 end;
 $$;
+
+select set_config('request.jwt.claim.role', 'anon', true);
+do $$
+declare
+  rejected boolean := false;
+begin
+  begin
+    perform public.consume_auth_attempt_server('sign-in', repeat('d', 64), 2, 900);
+  exception when insufficient_privilege then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'auth-attempt RPC rejects non-service role claims');
+end;
+$$;
+
+select set_config('request.jwt.claim.role', 'service_role', true);
+select pg_temp.assert_true(
+  public.consume_auth_attempt_server('sign-in', repeat('a', 64), 2, 900),
+  'service role can consume the first valid auth attempt'
+);
+select pg_temp.assert_true(
+  public.consume_auth_attempt_server('sign-in', repeat('a', 64), 2, 900),
+  'auth-attempt limit allows requests through the configured count'
+);
+select pg_temp.assert_true(
+  not public.consume_auth_attempt_server('sign-in', repeat('a', 64), 2, 900),
+  'auth-attempt limit denies attempts above the configured count'
+);
+
+do $$
+declare
+  rejected boolean := false;
+begin
+  begin
+    perform public.consume_auth_attempt_server('unbounded-scope', repeat('b', 64), 2, 900);
+  exception when invalid_parameter_value then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'auth-attempt RPC rejects unapproved scopes');
+
+  rejected := false;
+  begin
+    perform public.consume_auth_attempt_server('sign-in', 'not-a-hash', 2, 900);
+  exception when invalid_parameter_value then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'auth-attempt RPC rejects invalid hashes');
+
+  rejected := false;
+  begin
+    perform public.consume_auth_attempt_server('sign-in', repeat('c', 64), 2, 90000);
+  exception when invalid_parameter_value then
+    rejected := true;
+  end;
+  perform pg_temp.assert_true(rejected, 'auth-attempt RPC rejects out-of-range windows');
+end;
+$$;
+
+reset role;
 
 select count(*) as assertions_passed from phase1a_assertions;
 reset role;

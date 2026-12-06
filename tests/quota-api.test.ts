@@ -37,6 +37,10 @@ vi.mock("@/lib/supabase/admin", () => ({
   createSupabaseAdminClient: vi.fn(() => mocks.admin),
 }));
 
+vi.mock("@/lib/auth-rate-limit", () => ({
+  consumeAuthAttempt: vi.fn(async () => ({ allowed: true, error: null })),
+}));
+
 import { GET as listBatches, POST as createBatch } from "@/app/api/batches/route";
 import { POST as createInvitation } from "@/app/api/farms/[farmId]/invitations/route";
 import { POST as addFarmMember } from "@/app/api/farms/[farmId]/members/route";
@@ -55,6 +59,7 @@ function batchRequest() {
       farmId,
       batchCode: "BAT-0D4E7C3D",
       batchType: "Broiler",
+      strain: "Cobb 500",
       datePlaced: "2026-11-25",
       chicksReceived: 100,
     }),
@@ -196,6 +201,7 @@ describe("quota-protected API writes", () => {
       body: JSON.stringify({
         farmId,
         batchType: "Broiler",
+        strain: "Kuroiler",
         datePlaced: "2026-11-25",
         houseIdentifier: "a",
         chicksReceived: 100,
@@ -206,6 +212,7 @@ describe("quota-protected API writes", () => {
     expect(mocks.supabase.rpc).toHaveBeenCalledWith("create_batch_with_quota", expect.objectContaining({
       p_farm_id: farmId,
       p_batch_code: null,
+      p_strain: "Kuroiler",
       p_house_identifier: "A",
     }));
   });

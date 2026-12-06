@@ -1,10 +1,11 @@
+import { readJsonBody } from "@/lib/api";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError } from "@/lib/api";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createHash } from "node:crypto";
-import { attemptKey, getClientIp } from "@/lib/security";
+import { consumeAuthAttempt } from "@/lib/auth-rate-limit";
 
 const verifySchema = z.object({
   tokenHash: z.string().min(20),
@@ -12,12 +13,9 @@ const verifySchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError("Request body must be valid JSON.", 400);
-  }
+  const bodyResult = await readJsonBody(request, 16 * 1024);
+  if (!bodyResult.ok) return apiError(bodyResult.message, bodyResult.status);
+  const body: unknown = bodyResult.value;
   const parsed = verifySchema.safeParse(body);
   if (!parsed.success) return apiError("Invalid or missing setup link.", 400);
 
@@ -25,11 +23,15 @@ export async function POST(request: NextRequest) {
     const admin = createSupabaseAdminClient();
     const setupTokenHash = createHash("sha256").update(parsed.data.tokenHash).digest("hex");
     const supabase = await createSupabaseServerClient();
-    const keyHash = attemptKey(getClientIp(request), setupTokenHash);
-    const { data: allowed, error: limitError } = await supabase.rpc(
-      "check_auth_attempt",
-      { p_scope: "staff-setup", p_key_hash: keyHash, p_limit: 10, p_window_seconds: 900 },
-    );
+    const { allowed, error: limitError } = await consumeAuthAttempt({
+      request,
+      scope: "staff-setup",
+      identity: setupTokenHash,
+      identityLimit: 10,
+      identityWindowSeconds: 900,
+      ipLimit: 30,
+      ipWindowSeconds: 900,
+    });
     if (limitError) return apiError("Staff setup is temporarily unavailable.", 503);
     if (!allowed) return apiError("Too many setup attempts. Try again later.", 429);
 
@@ -49,11 +51,6 @@ export async function POST(request: NextRequest) {
       password: parsed.data.password,
     });
     if (signInError || signInData.user?.app_metadata?.force_password_change !== true) {
-      await supabase.rpc("record_auth_attempt", {
-        p_scope: "staff-setup",
-        p_key_hash: keyHash,
-        p_window_seconds: 900,
-      });
       return apiError("The temporary password is incorrect.", 401);
     }
 

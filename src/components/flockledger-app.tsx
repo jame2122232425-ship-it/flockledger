@@ -22,9 +22,11 @@ import {
 } from "@/components/dashboards/role-views";
 import { RequestError, request } from "@/lib/client/request";
 import { shortDate, todayInNairobi } from "@/lib/format";
+import { localDateInTimeZone } from "@/lib/daily-monitoring/time";
 import { getWorkspaceRedirectHref } from "@/lib/workspace-navigation";
 import { useNotifications, type FarmNotification } from "@/lib/notifications/use-notifications";
 import { NotificationsPage } from "@/components/notifications-page";
+import { DailyMonitoringPanel } from "@/components/daily-monitoring-panel";
 import type { PageMetadata } from "@/lib/api/pagination";
 import type {
   DailyRecord,
@@ -638,7 +640,10 @@ export default function FlockLedgerApp({
     };
   }, [dailyBatchId, dailyRecordDate, dailyRecordLookupKey, dialog, farmId]);
 
-  function openDialog(nextDialog: "batch" | "daily" | "farm" | "team") {
+  function openDialog(
+    nextDialog: "batch" | "daily" | "farm" | "team",
+    dailyDefaults?: { batchId: string; recordDate: string },
+  ) {
     setDialogError("");
     setFarmError("");
     setTeamError("");
@@ -652,8 +657,8 @@ export default function FlockLedgerApp({
       return;
     }
     if (nextDialog === "daily") {
-      setDailyBatchId("");
-      setDailyRecordDate(todayInNairobi());
+      setDailyBatchId(dailyDefaults?.batchId ?? "");
+      setDailyRecordDate(dailyDefaults?.recordDate ?? localDateInTimeZone(new Date(), activeFarm?.timezone ?? "Africa/Nairobi"));
     }
     if (nextDialog === "batch") {
       setBatchType("Broiler");
@@ -1519,7 +1524,20 @@ export default function FlockLedgerApp({
               : <section className="welcome-card"><h1>Batch access is restricted</h1><p>Your farm role does not include access to batch records.</p></section>
           ) : tab === "daily" ? (
             canViewDailyRecords
-              ? <DailyPage key={`${farmId}:${focusedBatchId}`} farmId={farmId} batchNames={batchNames} initialBatchId={focusedBatchId} refreshVersion={dailyRefreshVersion} canRecord={canEditRecords} onAdd={() => openDialog("daily")} />
+              ? <>
+                <DailyMonitoringPanel
+                  key={farmId}
+                  farmId={farmId}
+                  refreshVersion={dailyRefreshVersion}
+                  canManageSettings={activeFarm?.role === "owner" || activeFarm?.role === "manager"}
+                  canRecord={canEditRecords}
+                  onRecord={(batchId, recordDate) => {
+                    setFocusedBatchId(batchId);
+                    openDialog("daily", { batchId, recordDate });
+                  }}
+                />
+                <DailyPage key={`${farmId}:${focusedBatchId}`} farmId={farmId} batchNames={batchNames} initialBatchId={focusedBatchId} refreshVersion={dailyRefreshVersion} canRecord={canEditRecords} onAdd={() => openDialog("daily")} />
+              </>
               : <section className="welcome-card"><h1>Daily records access is restricted</h1><p>Your farm role does not include access to production records.</p></section>
           ) : tab === "performance" ? (
             canViewDailyRecords

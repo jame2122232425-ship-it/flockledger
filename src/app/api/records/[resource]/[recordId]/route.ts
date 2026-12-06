@@ -1,3 +1,4 @@
+import { readJsonBody } from "@/lib/api";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError } from "@/lib/api";
@@ -27,12 +28,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   const target = await getTarget(context);
   if (!target) return apiError("Unknown record type or invalid record ID.", 404);
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return apiError("Request body must be valid JSON.", 400);
-  }
+  const bodyResult = await readJsonBody(request, 64 * 1024);
+  if (!bodyResult.ok) return apiError(bodyResult.message, bodyResult.status);
+  const body: unknown = bodyResult.value;
   const parsedBody = mutationSchema.safeParse(body);
   if (!parsedBody.success || !parsedBody.data.changes || Object.keys(parsedBody.data.changes).length === 0) {
     return apiError("Provide a farmId and at least one valid field change.", 400);
