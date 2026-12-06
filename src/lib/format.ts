@@ -23,13 +23,19 @@ export function todayInNairobi() {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-export function shortDate(value: string) {
-  return new Intl.DateTimeFormat("en-KE", {
+const nairobiShortDateFormatter = new Intl.DateTimeFormat("en-KE", {
     day: "numeric",
     month: "short",
     year: "numeric",
     timeZone: "Africa/Nairobi",
-  }).format(new Date(`${value}T12:00:00+03:00`));
+});
+
+export function shortDate(value: string | null | undefined) {
+  if (!value) return "—";
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = new Date(isDateOnly ? `${value}T12:00:00+03:00` : value);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return nairobiShortDateFormatter.format(date);
 }
 
 export function dateTimeInNairobi(value: string) {
