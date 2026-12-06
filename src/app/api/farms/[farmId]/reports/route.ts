@@ -63,9 +63,9 @@ export async function GET(
     if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
     const queryParams = reportParamsSchema.safeParse({
-      category: url.searchParams.get("category"),
-      periodStart: url.searchParams.get("periodStart"),
-      periodEnd: url.searchParams.get("periodEnd"),
+      category: url.searchParams.get("category") ?? undefined,
+      periodStart: url.searchParams.get("periodStart") ?? undefined,
+      periodEnd: url.searchParams.get("periodEnd") ?? undefined,
     });
 
     if (!queryParams.success) return apiError("Invalid report parameters.", 400);
