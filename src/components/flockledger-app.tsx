@@ -70,6 +70,10 @@ const BatchAssignmentsPage = dynamic(
   () => import("@/components/batch-assignments-page").then((module) => module.BatchAssignmentsPage),
   { loading: () => <div className="empty-inline">Loading batch assignments...</div> },
 );
+const ReportsPage = dynamic(
+  () => import("@/components/reports-page").then((module) => module.ReportsPage),
+  { loading: () => <div className="empty-inline">Loading reports…</div> },
+);
 type Farm = {
   id: string;
   name: string;
@@ -140,6 +144,7 @@ function getTabFromLocation(): Tab {
   const tab = new URLSearchParams(window.location.search).get("tab");
   return tab === "batches" || tab === "daily" || tab === "performance" || tab === "health" || tab === "inventory"
     || tab === "revenue" || tab === "cashbook" || tab === "audit" || tab === "platform" || tab === "assignments" || tab === "notifications"
+    || tab === "reports"
     ? tab
     : "overview";
 }
@@ -487,6 +492,7 @@ export default function FlockLedgerApp({
   const farmPermissions = farmPermissionState?.farmId === farmId ? farmPermissionState.permissions : [];
   const hasPermission = (permission: string) => isFarmOwner || farmPermissions.includes(permission);
   const canViewAudit = isFarmOwner || farmPermissions.some((permission) => permission.startsWith("audit.view."));
+  const canViewReports = hasPermission("dashboard.view");
   const canViewTeam = hasPermission("staff.view");
   const canInviteStaff = farmIsActive && hasPermission("staff.invite");
   const canAssignRoles = farmIsActive && hasPermission("staff.assign_roles");
@@ -570,18 +576,19 @@ export default function FlockLedgerApp({
     ...(canViewSales ? [{ id: "revenue" as const, label: workspaceRole === "accountant" ? "Revenue & receipts" : workspaceRole === "manager" ? "Sales activity" : "Revenue & cash", icon: "sales" as const }] : []),
     ...(canViewFinance ? [{ id: "cashbook" as const, label: "Cashbook", icon: "cash" as const }] : []),
     ...(canViewAudit ? [{ id: "audit" as const, label: workspaceRole === "accountant" ? "Financial audit" : "Audit history", icon: "sales" as const }] : []),
+    ...(canViewReports ? [{ id: "reports" as const, label: workspaceRole === "accountant" ? "Financial reports" : "Reports", icon: "report" as const }] : []),
     { id: "notifications", label: "Notifications", icon: "notification" },
     ...(isPlatformAdmin ? [{ id: "platform" as const, label: "Platform administration", icon: "overview" as const }] : []),
   ];
   const mobileTabOrder: AppTab[] = workspaceRole === "attendant"
-    ? ["overview", "batches", "daily", "health"]
+    ? ["overview", "batches", "daily", "health", "reports"]
     : workspaceRole === "veterinarian"
-      ? ["overview", "health", "batches"]
+      ? ["overview", "health", "batches", "reports"]
       : workspaceRole === "inventory_officer"
-        ? ["overview", "inventory"]
+        ? ["overview", "inventory", "reports"]
         : workspaceRole === "accountant"
-          ? ["overview", "revenue", "batches", "audit"]
-          : ["overview", "batches", "daily", "inventory", "revenue"];
+          ? ["overview", "revenue", "batches", "audit", "reports"]
+          : ["overview", "batches", "daily", "inventory", "revenue", "reports"];
   const mobileNavItems = mobileTabOrder
     .map((id) => workspaceNavItems.find((item) => item.id === id))
     .filter((item): item is WorkspaceNavItem => Boolean(item));
@@ -1426,7 +1433,7 @@ export default function FlockLedgerApp({
                 </button>
               )}
             </div>
-            {(tab === "daily" && canEditRecords) || (tab !== "revenue" && tab !== "cashbook" && tab !== "performance" && tab !== "audit" && tab !== "platform" && tab !== "assignments" && tab !== "daily" && canCreateBatches) ? (
+            {(tab === "daily" && canEditRecords) || (tab !== "revenue" && tab !== "cashbook" && tab !== "performance" && tab !== "audit" && tab !== "platform" && tab !== "assignments" && tab !== "daily" && tab !== "reports" && canCreateBatches) ? (
               <button className="button button-primary topbar-add" type="button" disabled={!farmIsActive} onClick={() => openDialog(tab === "daily" ? "daily" : "batch")}>
                 {tab === "daily" ? "Add daily record" : "New batch"}
               </button>
@@ -1436,6 +1443,7 @@ export default function FlockLedgerApp({
               busy={busy}
               extraLinks={[
                 { label: `Notifications${notifications.unreadCount > 0 ? ` (${notifications.unreadCount})` : ""}`, onClick: () => navigateToTab("notifications") },
+                ...(canViewReports ? [{ label: "Reports", onClick: () => navigateToTab("reports") }] : []),
                 ...(canViewHealth ? [{ label: "Health incidents", onClick: () => navigateToTab("health") }] : []),
                 ...(canViewDailyRecords ? [{ label: "Weights & brooding", onClick: () => navigateToTab("performance") }] : []),
                 ...(canViewInventory ? [{ label: "Inventory", onClick: () => navigateToTab("inventory") }] : []),
@@ -1587,6 +1595,10 @@ export default function FlockLedgerApp({
                 permissions={farmPermissions}
               />
               : <section className="welcome-card"><h1>Audit access is restricted</h1><p>Your farm role does not include audit history access.</p></section>
+          ) : tab === "reports" ? (
+            canViewReports
+              ? <ReportsPage key={activeFarm.id} farmId={activeFarm.id} />
+              : <section className="welcome-card"><h1>Reports access is restricted</h1><p>Your farm role does not include access to farm reports.</p></section>
           ) : null}
         </div>
       </section>

@@ -7,6 +7,13 @@ export class RequestError extends Error {
   }
 }
 
+export interface PageMetadata {
+  page: number;
+  pageSize: number;
+  total: number;
+  hasMore: boolean;
+}
+
 export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
