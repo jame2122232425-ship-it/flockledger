@@ -2,7 +2,7 @@ import { readJsonBody } from "@/lib/api";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError, isUuid } from "@/lib/api";
-import { parsePagination, paginationMetadata, paginationRange } from "@/lib/api/pagination";
+import { paginationMetadata, paginationRange } from "@/lib/api/pagination";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const paginationSchema = z.object({
@@ -32,22 +32,12 @@ export async function GET(request: NextRequest) {
     });
     if (!parsed.success) return apiError("Invalid pagination parameters.", 400);
 
-    const { from, to, count, metadata } = parsedRangeWithCount(
-      parsed.data,
-      supabase,
-      farmId
-    );
+    const { from, to } = paginationRange(parsed.data);
 
     // Get batch financial summaries
-    const { data: summaries, error: sumError } = await supabase
+    const { data, error: sumError, count } = await supabase
       .from("batch_financial_summaries")
-      .select(
-        `
-        *,
-        batches:public.batches(id, batch_name, production_type, placement_date, closure_date, initial_birds)
-      `,
-        { count: "exact" }
-      )
+      .select("*", { count: "exact" })
       .eq("farm_id", farmId)
       .order("updated_at", { ascending: false })
       .range(from, to);
@@ -57,6 +47,8 @@ export async function GET(request: NextRequest) {
       console.error("Error fetching farm profitability summaries:", sumError.code);
       return apiError("Could not load farm profitability summaries.", 500);
     }
+
+    const summaries = data ?? [];
 
     // Calculate overview totals
     const totalRevenue = summaries.reduce(
@@ -99,9 +91,9 @@ export async function GET(request: NextRequest) {
           profitableBatches: profitableCount,
           lossMakingBatches: lossCount,
           provisionalBatches: provisionalCount,
-          totalBatches: summaries.length,
+          totalBatches: count ?? summaries.length,
         },
-        pagination: metadata,
+        pagination: paginationMetadata(count ?? 0, parsed.data),
       },
     });
   } catch (error) {
@@ -111,33 +103,6 @@ export async function GET(request: NextRequest) {
     console.error("Unexpected farm profitability error:", error);
     return apiError("Could not load farm profitability overview.", 500);
   }
-}
-
-function parsedRangeWithCount(
-  pagination: { page: number; pageSize: number },
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  farmId: string
-) {
-  const page = pagination.page || 1;
-  const pageSize = pagination.pageSize || 20;
-  const from = (page - 1) * pageSize;
-  const to = from + pageSize - 1;
-
-  const { data: summaries, error, count } = supabase
-    .from("batch_financial_summaries")
-    .select(`*, batches:public.batches(id, batch_name, production_type, placement_date, closure_date, initial_birds)`, {
-      count: "exact",
-    })
-    .eq("farm_id", farmId)
-    .order("updated_at", { ascending: false })
-    .range(from, to);
-
-  const metadata = paginationMetadata(count ?? 0, {
-    page,
-    pageSize,
-  });
-
-  return { from, to, count, metadata };
 }
 
 export async function PATCH(request: NextRequest) {
