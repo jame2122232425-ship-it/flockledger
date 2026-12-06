@@ -100,6 +100,8 @@ function getCompletenessBadge(completeness: DataCompleteness) {
 }
 
 export function ReportsPage({ farmId }: { farmId: string }) {
+  const [view, setView] = useState<"reports" | "schedules">("reports");
+  const [selectedReport, setSelectedReport] = useState<FarmReport | null>(null);
   // Reports list state
   const [reports, setReports] = useState<FarmReport[]>([]);
   const [reportsPagination, setReportsPagination] = useState<PageMetadata>({ page: 1, pageSize: 20, total: 0, hasMore: false });
@@ -143,13 +145,13 @@ export function ReportsPage({ farmId }: { farmId: string }) {
   const firstScheduleFocusRef = useRef<HTMLInputElement>(null);
 
   // Fetch reports
-  const fetchReports = useCallback(async (page = 1) => {
+  const fetchReports = useCallback(async (page = 1, append = false) => {
     setReportsLoading(true);
     setReportsError(null);
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: "20" });
       const result = await request<PaginatedResponse<FarmReport>>(`/api/farms/${encodeURIComponent(farmId)}/reports?${params.toString()}`);
-      setReports(result.data);
+      setReports((current) => append ? [...current, ...result.data] : result.data);
       setReportsPagination(result.pagination);
     } catch (error) {
       setReportsError(error instanceof Error ? error.message : "Could not load reports.");
@@ -159,13 +161,13 @@ export function ReportsPage({ farmId }: { farmId: string }) {
   }, [farmId]);
 
   // Fetch schedules
-  const fetchSchedules = useCallback(async (page = 1) => {
+  const fetchSchedules = useCallback(async (page = 1, append = false) => {
     setSchedulesLoading(true);
     setSchedulesError(null);
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: "20" });
       const result = await request<PaginatedResponse<ReportSchedule>>(`/api/farms/${encodeURIComponent(farmId)}/report-schedules?${params.toString()}`);
-      setSchedules(result.data);
+      setSchedules((current) => append ? [...current, ...result.data] : result.data);
       setSchedulesPagination(result.pagination);
     } catch (error) {
       setSchedulesError(error instanceof Error ? error.message : "Could not load schedules.");
@@ -265,6 +267,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
   const openScheduleDialog = () => {
     setDialog("schedule");
     setDialogError("");
+    setView("schedules");
     setTimeout(() => firstScheduleFocusRef.current?.focus(), 0);
   };
 
@@ -302,22 +305,22 @@ export function ReportsPage({ farmId }: { farmId: string }) {
       {/* Generated Reports Tab */}
       <div className="reports-tabs">
         <button
-          className={`reports-tab ${dialog === null ? "active" : ""}`}
+          className={`reports-tab ${view === "reports" ? "active" : ""}`}
           type="button"
-          onClick={() => setDialog(null)}
+          onClick={() => setView("reports")}
         >
           Generated Reports ({reportsPagination.total})
         </button>
         <button
-          className={`reports-tab ${dialog === "schedule" ? "active" : ""}`}
+          className={`reports-tab ${view === "schedules" ? "active" : ""}`}
           type="button"
-          onClick={openScheduleDialog}
+          onClick={() => setView("schedules")}
         >
           Schedules ({schedulesPagination.total})
         </button>
       </div>
 
-      {dialog === null ? (
+      {view === "reports" ? (
         // Reports list
         <>
           {reportsLoading ? (
@@ -344,6 +347,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                       <th scope="col">Completeness</th>
                       <th scope="col">Generated</th>
                       <th scope="col">By</th>
+                      <th scope="col"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -363,6 +367,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                         <td>{getCompletenessBadge(report.data_completeness)}</td>
                         <td>{shortDate(report.generated_at)}</td>
                         <td>{report.generated_by_user?.email ?? "System"}</td>
+                        <td><button className="button button-secondary report-open-button" type="button" onClick={() => setSelectedReport(report)}>View report</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -374,7 +379,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                   <button
                     className="button button-secondary"
                     type="button"
-                    onClick={() => fetchReports(reportsPagination.page + 1)}
+                    onClick={() => fetchReports(reportsPagination.page + 1, true)}
                     disabled={reportsLoading}
                   >
                     Load more
@@ -384,7 +389,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             </>
           )}
         </>
-      ) : dialog === "schedule" ? (
+      ) : (
         // Schedules list (visible when schedule dialog is open or via tab)
         <>
           {schedulesLoading ? (
@@ -447,7 +452,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                   <button
                     className="button button-secondary"
                     type="button"
-                    onClick={() => fetchSchedules(schedulesPagination.page + 1)}
+                    onClick={() => fetchSchedules(schedulesPagination.page + 1, true)}
                     disabled={schedulesLoading}
                   >
                     Load more
@@ -457,7 +462,22 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             </>
           )}
         </>
-      ) : null}
+      )}
+
+      {selectedReport && (
+        <dialog className="dialog report-detail-dialog" open aria-labelledby="report-detail-heading">
+          <div className="dialog-form">
+            <header className="dialog-header">
+              <div><p className="eyebrow">{formatCategory(selectedReport.category)}</p><h2 id="report-detail-heading">{selectedReport.title}</h2></div>
+              <button type="button" className="dialog-close" aria-label="Close report" onClick={() => setSelectedReport(null)}>×</button>
+            </header>
+            <div className="report-detail-meta"><span>{shortDate(selectedReport.reporting_period_start)} – {shortDate(selectedReport.reporting_period_end)}</span><span>Generated {shortDate(selectedReport.generated_at)}</span>{getCompletenessBadge(selectedReport.data_completeness)}</div>
+            {selectedReport.summary && <p className="report-detail-summary">{selectedReport.summary}</p>}
+            <div className="report-detail-data">{Object.entries(selectedReport.data ?? {}).filter(([key]) => !["farm_id", "reporting_period_start", "reporting_period_end", "generated_at"].includes(key)).map(([key, value]) => <section className="report-detail-section" key={key}><h3>{key.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</h3>{value && typeof value === "object" ? <pre>{JSON.stringify(value, null, 2)}</pre> : <p>{String(value ?? "—")}</p>}</section>)}{Object.keys(selectedReport.data ?? {}).length === 0 && <p>No report data is available.</p>}</div>
+            <footer className="dialog-footer">{selectedReport.file_url && <a className="button button-primary" href={selectedReport.file_url} target="_blank" rel="noreferrer">Open report file</a>}<button type="button" className="button button-secondary" onClick={() => setSelectedReport(null)}>Close</button></footer>
+          </div>
+        </dialog>
+      )}
 
       {/* Generate Report Dialog */}
       <dialog ref={generateDialogRef} className="dialog" open={dialog === "generate"} onClose={closeDialog}>

@@ -14,7 +14,10 @@ export async function proxy(request: NextRequest) {
       "form-action 'self'",
       "frame-ancestors 'none'",
       "object-src 'none'",
-      `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${developmentScriptPolicy}`,
+      // Keep same-origin Next.js chunks working when the framework emits a
+      // preload script without a nonce. The hash allows React's fixed inline
+      // hydration timing marker without enabling arbitrary inline scripts.
+      `script-src 'self' 'nonce-${nonce}' 'sha256-7mu4H06fwDCjmnxxr/xNHyuQC6pLTHr4M2E4jXw5WZs='${developmentScriptPolicy}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://*.supabase.co",
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
