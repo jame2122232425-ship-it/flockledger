@@ -118,12 +118,56 @@ async function generateReportsForSchedules(
           reportData = batchResult.data;
           break;
 
-        // TODO: Implement other categories
-        // case 'daily_operations':
-        // case 'growth_flock_performance':
-        // case 'feed_inventory':
-        // case 'poultry_health':
-        // case 'financial_performance':
+        case 'daily_operations':
+          const dailyResult = await supabase.rpc("get_daily_operations_report", {
+            p_farm_id: schedule.farm_id,
+            p_period_start: periodStartStr,
+            p_period_end: periodEndStr,
+          });
+          rpcError = dailyResult.error;
+          reportData = dailyResult.data;
+          break;
+
+        case 'feed_inventory':
+          const feedResult = await supabase.rpc("get_feed_inventory_report", {
+            p_farm_id: schedule.farm_id,
+            p_period_start: periodStartStr,
+            p_period_end: periodEndStr,
+          });
+          rpcError = feedResult.error;
+          reportData = feedResult.data;
+          break;
+
+        case 'growth_flock_performance':
+          const growthResult = await supabase.rpc("get_growth_flock_performance_report", {
+            p_farm_id: schedule.farm_id,
+            p_period_start: periodStartStr,
+            p_period_end: periodEndStr,
+          });
+          rpcError = growthResult.error;
+          reportData = growthResult.data;
+          break;
+
+        case 'poultry_health':
+          const healthResult = await supabase.rpc("get_poultry_health_report", {
+            p_farm_id: schedule.farm_id,
+            p_period_start: periodStartStr,
+            p_period_end: periodEndStr,
+          });
+          rpcError = healthResult.error;
+          reportData = healthResult.data;
+          break;
+
+        case 'financial_performance':
+          const financialResult = await supabase.rpc("get_financial_performance_report", {
+            p_farm_id: schedule.farm_id,
+            p_period_start: periodStartStr,
+            p_period_end: periodEndStr,
+          });
+          rpcError = financialResult.error;
+          reportData = financialResult.data;
+          break;
+
         // case 'employee_activity':
         default:
           console.warn(`Report category not yet implemented: ${schedule.category}`);
