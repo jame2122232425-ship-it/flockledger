@@ -141,6 +141,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
   // Refs for focus management
   const generateDialogRef = useRef<HTMLDialogElement>(null);
   const scheduleDialogRef = useRef<HTMLDialogElement>(null);
+  const reportDetailDialogRef = useRef<HTMLDialogElement>(null);
   const firstGenerateFocusRef = useRef<HTMLSelectElement>(null);
   const firstScheduleFocusRef = useRef<HTMLInputElement>(null);
 
@@ -180,6 +181,27 @@ export function ReportsPage({ farmId }: { farmId: string }) {
     fetchReports(1);
     fetchSchedules(1);
   }, [fetchReports, fetchSchedules]);
+
+  useEffect(() => {
+    const element = generateDialogRef.current;
+    if (!element) return;
+    if (dialog === "generate" && !element.open) element.showModal();
+    else if (dialog !== "generate" && element.open) element.close();
+  }, [dialog]);
+
+  useEffect(() => {
+    const element = scheduleDialogRef.current;
+    if (!element) return;
+    if (dialog === "schedule" && !element.open) element.showModal();
+    else if (dialog !== "schedule" && element.open) element.close();
+  }, [dialog]);
+
+  useEffect(() => {
+    const element = reportDetailDialogRef.current;
+    if (!element) return;
+    if (selectedReport && !element.open) element.showModal();
+    else if (!selectedReport && element.open) element.close();
+  }, [selectedReport]);
 
   // Handle generate report submit
   const handleGenerateSubmit = async (event: React.FormEvent) => {
@@ -465,7 +487,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
       )}
 
       {selectedReport && (
-        <dialog className="dialog report-detail-dialog" open aria-labelledby="report-detail-heading">
+        <dialog ref={reportDetailDialogRef} className="dialog report-detail-dialog" aria-labelledby="report-detail-heading" onClose={() => setSelectedReport(null)}>
           <div className="dialog-form">
             <header className="dialog-header">
               <div><p className="eyebrow">{formatCategory(selectedReport.category)}</p><h2 id="report-detail-heading">{selectedReport.title}</h2></div>
@@ -480,7 +502,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
       )}
 
       {/* Generate Report Dialog */}
-      <dialog ref={generateDialogRef} className="dialog" open={dialog === "generate"} onClose={closeDialog}>
+      <dialog ref={generateDialogRef} className="dialog" onClose={closeDialog}>
         <form onSubmit={handleGenerateSubmit} className="dialog-form">
           <header className="dialog-header">
             <h2>Generate Report</h2>
@@ -556,7 +578,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
       </dialog>
 
       {/* Create Schedule Dialog */}
-      <dialog ref={scheduleDialogRef} className="dialog" open={dialog === "schedule"} onClose={closeDialog}>
+      <dialog ref={scheduleDialogRef} className="dialog" onClose={closeDialog}>
         <form onSubmit={handleScheduleSubmit} className="dialog-form">
           <header className="dialog-header">
             <h2>Create Report Schedule</h2>

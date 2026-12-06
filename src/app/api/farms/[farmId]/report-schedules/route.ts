@@ -55,7 +55,7 @@ export async function GET(
 
     // Verify user has manage permission
     const { data: permissions, error: permError } = await supabase
-      .rpc("has_farm_permission", { p_farm_id: farmIdParam, p_permission: "staff.manage" });
+      .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "dashboard.view" });
     if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
     const parsed = parsePagination(url.searchParams);
@@ -120,7 +120,7 @@ export async function POST(
 
     // Verify manage permission
     const { data: permissions, error: permError } = await supabase
-      .rpc("has_farm_permission", { p_farm_id: farmIdParam, p_permission: "staff.manage" });
+      .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "staff.manage" });
     if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
     // Calculate next run time based on frequency

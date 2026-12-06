@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
 
     // Verify user has farm permission
     const { data: permissions, error: permError } = await supabase
-      .rpc("has_farm_permission", { p_farm_id: farmId, p_permission: "finance.view" });
+      .rpc("has_farm_permission", { target_farm_id: farmId, required_permission: "finance.view" });
     if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
     const parsed = paginationSchema.safeParse({
@@ -132,8 +132,8 @@ export async function PATCH(request: NextRequest) {
 
       const { data: permissions, error: permError } = await supabase
         .rpc("has_farm_permission", {
-          p_farm_id: farmId,
-          p_permission: "finance.corrections.approve",
+          target_farm_id: farmId,
+          required_permission: "finance.corrections.approve",
         });
       if (permError || !permissions) return apiError("Access denied.", 403);
 
