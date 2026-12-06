@@ -386,6 +386,46 @@ async function generateManualReport(
     return NextResponse.json({ data: report, message: "Feed inventory report generated successfully" }, { status: 201 });
   }
 
+  if (data.category === 'growth_flock_performance') {
+    // Generate growth/flock performance report via RPC
+    const { data: reportData, error: rpcError } = await supabase.rpc("get_growth_flock_performance_report", {
+      p_farm_id: farmId,
+      p_period_start: periodStartStr,
+      p_period_end: periodEndStr,
+    });
+
+    if (rpcError || !reportData) {
+      console.error("Error generating growth/flock performance report via RPC:", rpcError);
+      if (rpcError?.code === "42501") return apiError("Access denied.", 403);
+      return apiError("Could not generate report data.", 500);
+    }
+
+    const title = data.title || `Growth/Flock Performance Report - ${periodStart.toLocaleDateString()} to ${periodEnd.toLocaleDateString()}`;
+
+    const { data: report, error: createError } = await supabase
+      .from("farm_reports")
+      .insert({
+        farm_id: farmId,
+        category: "growth_flock_performance",
+        reporting_period_start: periodStartStr,
+        reporting_period_end: periodEndStr,
+        title,
+        data: reportData,
+        data_completeness: reportData.data_completeness,
+        generation_method: "manual",
+        generated_by: user.id,
+      })
+      .select()
+      .single();
+
+    if (createError || !report) {
+      console.error("Error creating report record:", createError);
+      return apiError("Could not save report.", 500);
+    }
+
+    return NextResponse.json({ data: report, message: "Growth/flock performance report generated successfully" }, { status: 201 });
+  }
+
   return apiError(`Report category '${data.category}' is not yet implemented.`, 501);
 }
 
