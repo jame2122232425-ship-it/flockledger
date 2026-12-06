@@ -32,7 +32,6 @@ interface FarmReport {
   generation_method: "manual" | "scheduled";
   file_url: string | null;
   report_version: number;
-  generated_by_user?: { email: string } | null;
 }
 
 interface ReportSchedule {
@@ -388,7 +387,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                         </td>
                         <td>{getCompletenessBadge(report.data_completeness)}</td>
                         <td>{shortDate(report.generated_at)}</td>
-                        <td>{report.generated_by_user?.email ?? "System"}</td>
+                        <td>{report.generated_by ? "Farm member" : "System"}</td>
                         <td><button className="button button-secondary report-open-button" type="button" onClick={() => setSelectedReport(report)}>View report</button></td>
                       </tr>
                     ))}

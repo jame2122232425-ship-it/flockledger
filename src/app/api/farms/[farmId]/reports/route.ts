@@ -75,13 +75,11 @@ export async function GET(
 
     const { page, pageSize, from, to } = getPaginationBounds(parsed);
 
-    // Fetch reports with filters
+    // Fetch reports with filters. Auth users are not exposed through PostgREST;
+    // the generator id is enough to display an appropriate attribution label.
     let query = supabase
       .from("farm_reports")
-      .select(`
-        *,
-        generated_by:auth.users(email)
-      `, { count: "exact" })
+      .select("*", { count: "exact" })
       .eq("farm_id", farmIdParam)
       .order("created_at", { ascending: false });
 
