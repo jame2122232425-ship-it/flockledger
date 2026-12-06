@@ -506,6 +506,46 @@ async function generateManualReport(
     return NextResponse.json({ data: report, message: "Financial performance report generated successfully" }, { status: 201 });
   }
 
+  if (data.category === 'employee_activity') {
+    // Generate employee activity report via RPC
+    const { data: reportData, error: rpcError } = await supabase.rpc("get_employee_activity_report", {
+      p_farm_id: farmId,
+      p_period_start: periodStartStr,
+      p_period_end: periodEndStr,
+    });
+
+    if (rpcError || !reportData) {
+      console.error("Error generating employee activity report via RPC:", rpcError);
+      if (rpcError?.code === "42501") return apiError("Access denied.", 403);
+      return apiError("Could not generate report data.", 500);
+    }
+
+    const title = data.title || `Employee Activity Report - ${periodStart.toLocaleDateString()} to ${periodEnd.toLocaleDateString()}`;
+
+    const { data: report, error: createError } = await supabase
+      .from("farm_reports")
+      .insert({
+        farm_id: farmId,
+        category: "employee_activity",
+        reporting_period_start: periodStartStr,
+        reporting_period_end: periodEndStr,
+        title,
+        data: reportData,
+        data_completeness: reportData.data_completeness,
+        generation_method: "manual",
+        generated_by: user.id,
+      })
+      .select()
+      .single();
+
+    if (createError || !report) {
+      console.error("Error creating report record:", createError);
+      return apiError("Could not save report.", 500);
+    }
+
+    return NextResponse.json({ data: report, message: "Employee activity report generated successfully" }, { status: 201 });
+  }
+
   return apiError(`Report category '${data.category}' is not yet implemented.`, 501);
 }
 

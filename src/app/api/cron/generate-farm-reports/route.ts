@@ -168,7 +168,16 @@ async function generateReportsForSchedules(
           reportData = financialResult.data;
           break;
 
-        // case 'employee_activity':
+        case 'employee_activity':
+          const employeeResult = await supabase.rpc("get_employee_activity_report", {
+            p_farm_id: schedule.farm_id,
+            p_period_start: periodStartStr,
+            p_period_end: periodEndStr,
+          });
+          rpcError = employeeResult.error;
+          reportData = employeeResult.data;
+          break;
+
         default:
           console.warn(`Report category not yet implemented: ${schedule.category}`);
           continue;
