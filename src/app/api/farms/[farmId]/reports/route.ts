@@ -1,0 +1,326 @@
+import { readJsonBody } from "@/lib/api";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { apiError, isUuid } from "@/lib/api";
+import { parsePagination, paginationMetadata, paginationRange } from "@/lib/api/pagination";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+const farmIdParamSchema = z.object({ farmId: z.string().uuid() });
+const reportParamsSchema = z.object({
+  category: z.enum(['executive', 'batch_performance', 'daily_operations', 'growth_flock_performance', 'feed_inventory', 'poultry_health', 'financial_performance', 'employee_activity']).optional(),
+  periodStart: z.string().optional(),
+  periodEnd: z.string().optional(),
+});
+
+// Create executive report endpoint
+const createExecutiveReportSchema = z.object({
+  category: z.literal('executive'),
+  periodStart: z.string().datetime().optional().default(() => new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()), // Start of last 7 days
+  periodEnd: z.string().datetime().optional().default(() => new Date().toISOString()), // Now
+  recipients: z.array(z.string()).optional(),
+});
+
+// Manual report generation schema
+const generateReportSchema = z.object({
+  farmId: z.string().uuid(),
+  category: z.enum(['executive', 'batch_performance', 'daily_operations', 'growth_flock_performance', 'feed_inventory', 'poultry_health', 'financial_performance', 'employee_activity']),
+  periodStart: z.string().datetime(),
+  periodEnd: z.string().datetime(),
+  title: z.string().trim().max(256).optional(),
+});
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ farmId: string }> }
+) {
+  const { farmId: farmIdParam } = await params;
+  const url = new URL(request.url);
+
+  if (!isUuid(farmIdParam)) return apiError("Valid farmId required.", 400);
+
+  const activeRelations = new Set([
+    'farm_reports.*',
+    'batches.*',
+    'instructors.*',
+    'inventory.*',
+    'treatments.*',
+    'health_alerts.*',
+    'students.*',
+    'mizuni_tea_gardens.*',
+    'herbs.*',
+    'spices.*',
+    'system_settings.*',
+  ]);
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return apiError("Authentication required.", 401);
+
+    // Verify user has farm permission
+    const { data: permissions, error: permError } = await supabase
+      .rpc("has_farm_permission", { p_farm_id: farmIdParam, p_permission: "dashboard.view" });
+    if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
+
+    const queryParams = reportParamsSchema.safeParse({
+      category: url.searchParams.get("category"),
+      periodStart: url.searchParams.get("periodStart"),
+      periodEnd: url.searchParams.get("periodEnd"),
+    });
+
+    if (!queryParams.success) return apiError("Invalid report parameters.", 400);
+
+    const parsed = parsePagination(url.searchParams);
+    if (!parsed) return apiError("Invalid pagination parameters.", 400);
+
+    const { page, pageSize, from, to } = getPaginationBounds(parsed);
+
+    // Fetch reports with filters
+    let query = supabase
+      .from("farm_reports")
+      .select(`
+        *,
+        generated_by:auth.users(email)
+      `, { count: "exact" })
+      .eq("farm_id", farmIdParam)
+      .order("created_at", { ascending: false });
+
+    // Apply filters
+    if (queryParams.data?.category) {
+      query = query.eq("category", queryParams.data.category);
+    }
+    if (queryParams.data?.periodStart) {
+      query = query.gte("reporting_period_start", queryParams.data.periodStart);
+    }
+    if (queryParams.data?.periodEnd) {
+      query = query.lte("reporting_period_end", queryParams.data.periodEnd);
+    }
+
+    const { data: reports, error: fetchError, count } = await query.range(from, to);
+
+    if (fetchError) {
+      if (fetchError.code === "42501") return apiError("Access denied.", 403);
+      console.error("Error fetching farm reports:", fetchError);
+      return apiError("Could not load farm reports.", 500);
+    }
+
+    const metadata = buildPaginationMetadata(count, page, pageSize);
+
+    return NextResponse.json({
+      data: reports,
+      pagination: metadata,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Supabase is not configured")) {
+      return apiError(error.message, 503);
+    }
+    console.error("Unexpected farm reports error:", error);
+    return apiError("Could not load farm reports.", 500);
+  }
+}
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ farmId: string }> }
+) {
+  const { farmId: farmIdParam } = await params;
+
+  if (!isUuid(farmIdParam)) return apiError("Valid farmId required.", 400);
+
+  try {
+    const bodyResult = await readJsonBody(request, 64 * 1024);
+    if (!bodyResult.ok) return apiError(bodyResult.message, bodyResult.status);
+    const body: Record<string, unknown> = typeof bodyResult.value === "object" && bodyResult.value !== null
+    ? (bodyResult.value as Record<string, unknown>)
+    : {};
+
+    // Try executive report creation first (only when category is executive or unset)
+    const bodyCategory = body.category;
+    const isExecutiveRequest = bodyCategory === 'executive' || bodyCategory === undefined;
+
+    if (isExecutiveRequest) {
+      const executiveSchema = createExecutiveReportSchema.safeParse({
+        ...body,
+        farmId: farmIdParam,
+        category: "executive",
+        recipients: body.recipients,
+      });
+
+      if (executiveSchema.success) {
+        return await createExecutiveReport(farmIdParam, executiveSchema.data, request);
+      }
+    }
+
+    // Try manual report generation for other categories
+    const manualSchema = generateReportSchema.safeParse({
+      ...body,
+      farmId: farmIdParam,
+    });
+
+    if (manualSchema.success) {
+      return await generateManualReport(manualSchema.data, request);
+    }
+
+    return apiError(
+      "Provide either executive report parameters or generate a report by category with periodStart and periodEnd.",
+      400
+    );
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("Supabase is not configured")) {
+      return apiError(error.message, 503);
+    }
+    console.error("Unexpected error creating report:", error);
+    return apiError("Could not create report.", 500);
+  }
+}
+
+async function createExecutiveReport(
+  farmIdParam: string,
+  data: z.infer<typeof createExecutiveReportSchema>,
+  request: NextRequest
+) {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return apiError("Authentication required.", 401);
+
+  // Verify user has farm permission
+  const { data: permissions, error: permError } = await supabase
+    .rpc("has_farm_permission", { p_farm_id: farmIdParam, p_permission: "dashboard.view" });
+  if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
+
+  // Parse date range
+  const periodStart = new Date(data.periodStart);
+  const periodEnd = new Date(data.periodEnd);
+
+  if (isNaN(periodStart.getTime()) || isNaN(periodEnd.getTime())) {
+    return apiError("Invalid date range.", 400);
+  }
+
+  if (periodStart >= periodEnd) {
+    return apiError("periodStart must be before periodEnd.", 400);
+  }
+
+  // Generate report via RPC
+  const { data: reportData, error: rpcError } = await supabase.rpc("get_farm_executive_report", {
+    p_farm_id: farmIdParam,
+    p_period_start: periodStart.toISOString().split('T')[0],
+    p_period_end: periodEnd.toISOString().split('T')[0],
+  });
+
+  if (rpcError || !reportData) {
+    console.error("Error generating executive report via RPC:", rpcError);
+    return apiError("Could not generate report data.", 500);
+  }
+
+  // Create report record
+  const { data: report, error: createError } = await supabase
+    .from("farm_reports")
+    .insert({
+      farm_id: farmIdParam,
+      category: "executive",
+      reporting_period_start: periodStart.toISOString().split('T')[0],
+      reporting_period_end: periodEnd.toISOString().split('T')[0],
+      title: `Executive Report - ${periodStart.toLocaleDateString()} to ${periodEnd.toLocaleDateString()}`,
+      data: reportData,
+      data_completeness: reportData.data_completeness,
+      generation_method: "manual",
+      generated_by: user.id,
+    })
+    .select()
+    .single();
+
+  if (createError || !report) {
+    console.error("Error creating report record:", createError);
+    return apiError("Could not save report.", 500);
+  }
+
+  return NextResponse.json({ data: report, message: "Report generated successfully" }, { status: 201 });
+}
+
+async function generateManualReport(
+  data: z.infer<typeof generateReportSchema>,
+  request: NextRequest
+) {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return apiError("Authentication required.", 401);
+
+  // Verify user has farm permission
+  const { data: permissions, error: permError } = await supabase
+    .rpc("has_farm_permission", { p_farm_id: data.farmId, p_permission: "dashboard.view" });
+  if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
+
+  const periodStart = new Date(data.periodStart);
+  const periodEnd = new Date(data.periodEnd);
+
+  if (isNaN(periodStart.getTime()) || isNaN(periodEnd.getTime())) {
+    return apiError("Invalid date range.", 400);
+  }
+
+  if (periodStart >= periodEnd) {
+    return apiError("periodStart must be before periodEnd.", 400);
+  }
+
+  const periodStartStr = periodStart.toISOString().split('T')[0];
+  const periodEndStr = periodEnd.toISOString().split('T')[0];
+
+  const farmId = data.farmId as string;
+
+  if (data.category === 'batch_performance') {
+    // Generate batch performance report via RPC
+    const { data: reportData, error: rpcError } = await supabase.rpc("get_batch_performance_report", {
+      p_farm_id: farmId,
+      p_period_start: periodStartStr,
+      p_period_end: periodEndStr,
+    });
+
+    if (rpcError || !reportData) {
+      console.error("Error generating batch performance report via RPC:", rpcError);
+      if (rpcError?.code === "42501") return apiError("Access denied.", 403);
+      return apiError("Could not generate report data.", 500);
+    }
+
+    const title = data.title || `Batch Performance Report - ${periodStart.toLocaleDateString()} to ${periodEnd.toLocaleDateString()}`;
+
+    const { data: report, error: createError } = await supabase
+      .from("farm_reports")
+      .insert({
+        farm_id: farmId,
+        category: "batch_performance",
+        reporting_period_start: periodStartStr,
+        reporting_period_end: periodEndStr,
+        title,
+        data: reportData,
+        data_completeness: reportData.data_completeness,
+        generation_method: "manual",
+        generated_by: user.id,
+      })
+      .select()
+      .single();
+
+    if (createError || !report) {
+      console.error("Error creating report record:", createError);
+      return apiError("Could not save report.", 500);
+    }
+
+    return NextResponse.json({ data: report, message: "Batch performance report generated successfully" }, { status: 201 });
+  }
+
+  return apiError(`Report category '${data.category}' is not yet implemented.`, 501);
+}
+
+function getPaginationBounds(pagination: { page: number; pageSize: number }) {
+  const page = pagination.page || 1;
+  const pageSize = pagination.pageSize || 20;
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+  return { page, pageSize, from, to };
+}
+
+function buildPaginationMetadata(
+  count: number | null,
+  page: number,
+  pageSize: number
+) {
+  return paginationMetadata(count ?? 0, { page, pageSize });
+}
