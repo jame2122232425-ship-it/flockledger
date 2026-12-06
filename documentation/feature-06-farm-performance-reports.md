@@ -201,19 +201,21 @@ await fetch(`/api/farms/${farmId}/report-schedules`, {
    - Time worked by employee
    - Task completion rates
 
-### Cron Job Implementation
+### Cron Job Implementation ✅
 
-Create cron endpoint following `/api/cron/daily-record-monitoring` pattern:
+**Status:** COMPLETED
 
-```typescript
-// src/app/api/cron/generate-farm-reports/route.ts
-export async function GET(request: NextRequest) {
-  // Verify CRON_SECRET authorization
-  // Find schedules with next_run_at <= now
-  // For each: generate report via RPC, create farm_reports record
-  // Notify recipients via farm_notifications
-}
-```
+**Implementation:**
+- `src/app/api/cron/generate-farm-reports/route.ts` — Main cron endpoint
+- `src/lib/generate-farm-reports/cron-auth.ts` — CRON_SECRET bearer authentication with timingSafeEqual
+
+**Features:**
+- Bearer token authentication using CRON_SECRET environment variable
+- Cryptographically secure comparison via `timingSafeEqual`
+- Finds active schedules where `next_run_at <= now`
+- Generates reports via appropriate RPC functions (executive, batch_performance)
+- Limitation: Only `executive` and `batch_performance` categories implemented; others return warnings
+- TODO: Notification delivery via `farm_notifications` table
 
 ### PDF Export
 
