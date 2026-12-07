@@ -811,15 +811,15 @@ export function ReportsPage({ farmId }: { farmId: string }) {
           </div>
 
           <div className="form-field">
-            <label htmlFor="schedule-recipients">Recipients (optional)</label>
+            <label htmlFor="schedule-recipients">In-app recipients (optional)</label>
             <input
               id="schedule-recipients"
               type="text"
               value={scheduleForm.recipients}
               onChange={(e) => setScheduleForm({ ...scheduleForm, recipients: e.target.value })}
-              placeholder="Comma-separated emails or user IDs"
+              placeholder="Comma-separated farm member user IDs"
             />
-            <p className="form-hint">Comma-separated list of email addresses or internal user IDs to notify when report is generated.</p>
+            <p className="form-hint">Add farm member user IDs to receive an in-app notification when the report is ready. Email delivery is not configured.</p>
           </div>
 
           <div className="form-row">

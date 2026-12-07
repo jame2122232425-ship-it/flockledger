@@ -2,247 +2,166 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isAuthorizedFarmReportCron } from "@/lib/generate-farm-reports/cron-auth";
 
+type Schedule = {
+  id: string;
+  farm_id: string;
+  category: string;
+  schedule_name: string;
+  frequency: "daily" | "weekly" | "monthly" | "quarterly" | "yearly";
+  recipients: string[];
+  reporting_period_offset: number;
+};
+
+const categories = new Set([
+  "executive", "batch_performance", "daily_operations", "growth_flock_performance",
+  "feed_inventory", "poultry_health", "financial_performance", "employee_activity",
+]);
+
+function nextRunAt(frequency: Schedule["frequency"], now: Date) {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  switch (frequency) {
+    case "daily": next.setUTCDate(next.getUTCDate() + 1); break;
+    case "weekly": next.setUTCDate(next.getUTCDate() + 7); break;
+    case "monthly": next.setUTCDate(1); next.setUTCMonth(next.getUTCMonth() + 1); break;
+    case "quarterly": next.setUTCDate(1); next.setUTCMonth(Math.floor(next.getUTCMonth() / 3) * 3 + 3); break;
+    case "yearly": next.setUTCMonth(0, 1); next.setUTCFullYear(next.getUTCFullYear() + 1); break;
+  }
+  return next.toISOString();
+}
+
 export async function GET(request: NextRequest) {
   const requestId = Math.random().toString(36).substring(2, 15);
   const secret = process.env.CRON_SECRET;
 
   if (!secret || secret.length < 32) {
     console.error("Farm reports cron not configured:", { requestId });
-    return NextResponse.json(
-      { error: "Farm reports automated generation is not configured." },
-      { status: 503, headers: { "cache-control": "no-store", "x-request-id": requestId } }
-    );
+    return NextResponse.json({ error: "Farm reports automated generation is not configured." }, { status: 503, headers: { "cache-control": "no-store", "x-request-id": requestId } });
   }
-
   if (!isAuthorizedFarmReportCron(request, secret)) {
     console.warn("Unauthorized cron access attempt:", { requestId });
-    return NextResponse.json(
-      { error: "Unauthorized." },
-      { status: 401, headers: { "cache-control": "no-store", "x-request-id": requestId } }
-    );
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers: { "cache-control": "no-store", "x-request-id": requestId } });
   }
 
   try {
-    const adminClient = createSupabaseAdminClient();
-
-    // Find active schedules with next_run_at <= now
-    const now = new Date().toISOString();
-
-    const { data: schedules, error: fetchError } = await adminClient
-      .from("farm_report_schedules")
-      .select("*")
-      .eq("active", true)
-      .lte("next_run_at", now)
-      .order("created_at", { ascending: true });
-
-    if (fetchError) {
-      console.error("Failed to fetch report schedules:", { requestId, error: fetchError.message });
-      return NextResponse.json(
-        { error: "Unable to load report schedules for generation." },
-        { status: 500, headers: { "cache-control": "no-store", "x-request-id": requestId } }
-      );
+    const admin = createSupabaseAdminClient();
+    const claimedAt = new Date();
+    const { data, error } = await admin.rpc("claim_due_farm_report_schedules", {
+      p_now: claimedAt.toISOString(),
+      p_limit: 50,
+    });
+    if (error) {
+      console.error("Failed to claim due report schedules:", { requestId, code: error.code, message: error.message });
+      return NextResponse.json({ error: "Unable to claim report schedules." }, { status: 500, headers: { "cache-control": "no-store", "x-request-id": requestId } });
     }
 
-    if (!schedules || schedules.length === 0) {
-      console.info("No scheduled reports to generate:", { requestId });
-      return NextResponse.json(
-        { data: { generated_count: 0, schedules_checked: 0 } },
-        { headers: { "cache-control": "no-store", "x-request-id": requestId } }
-      );
+    const schedules = (data ?? []) as Schedule[];
+    if (!schedules.length) {
+      return NextResponse.json({ data: { generated_count: 0, schedules_checked: 0 } }, { headers: { "cache-control": "no-store", "x-request-id": requestId } });
     }
 
-    console.info("Found schedules to generate:", { requestId, count: schedules.length });
-
-    const results = await generateReportsForSchedules(adminClient, schedules);
-
+    const results = [];
+    for (const schedule of schedules) results.push(await processSchedule(admin, schedule));
+    const generated = results.filter((result) => result.status === "success").length;
     return NextResponse.json(
-      { data: results, schedules_checked: schedules.length, generated_count: results.length },
+      { data: results, schedules_checked: schedules.length, generated_count: generated, failed_count: schedules.length - generated },
       { headers: { "cache-control": "no-store", "x-request-id": requestId } }
     );
   } catch (error) {
-    console.error("Unexpected error during farm report generation:", error);
-    return NextResponse.json(
-      { error: "Report generation could not be completed." },
-      { status: 500, headers: { "cache-control": "no-store", "x-request-id": requestId } }
-    );
+    console.error("Unexpected error during farm report generation:", { requestId, error });
+    return NextResponse.json({ error: "Report generation could not be completed." }, { status: 500, headers: { "cache-control": "no-store", "x-request-id": requestId } });
   }
 }
 
-async function generateReportsForSchedules(
-  supabase: ReturnType<typeof createSupabaseAdminClient>,
-  schedules: Array<{
-    id: string;
-    farm_id: string;
-    category: string;
-    schedule_name: string;
-    recipients: string[];
-    reporting_period_offset: number;
-  }>
-) {
-  const results = [];
+async function processSchedule(admin: ReturnType<typeof createSupabaseAdminClient>, schedule: Schedule) {
+  const now = new Date();
+  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const periodStart = new Date(periodEnd);
+  periodStart.setUTCDate(periodStart.getUTCDate() - schedule.reporting_period_offset);
+  const start = periodStart.toISOString().slice(0, 10);
+  const end = periodEnd.toISOString().slice(0, 10);
 
-  for (const schedule of schedules) {
-    try {
-      // Calculate period based on offset
-      const now = new Date();
-      const periodStart = new Date(now);
-      periodStart.setDate(periodStart.getDate() - schedule.reporting_period_offset);
-      const periodEnd = new Date(now);
-      periodEnd.setHours(23, 59, 59, 999);
+  try {
+    if (!categories.has(schedule.category)) throw new Error("Unsupported report category.");
+    const { data: reportData, error: rpcError } = await admin.rpc("generate_scheduled_farm_report", {
+      p_farm_id: schedule.farm_id,
+      p_category: schedule.category,
+      p_period_start: start,
+      p_period_end: end,
+    });
+    if (rpcError) throw new Error(`Report RPC failed (${rpcError.code ?? "unknown"}).`);
+    if (!reportData || typeof reportData !== "object") throw new Error("Report RPC returned no report data.");
 
-      const periodStartStr = periodStart.toISOString().split('T')[0];
-      const periodEndStr = periodEnd.toISOString().split('T')[0];
+    const title = `${schedule.schedule_name} - ${start}`.slice(0, 256);
+    const { data: report, error: insertError } = await admin.from("farm_reports").upsert({
+      farm_id: schedule.farm_id,
+      source_schedule_id: schedule.id,
+      category: schedule.category,
+      reporting_period_start: start,
+      reporting_period_end: end,
+      title,
+      data: reportData,
+      data_completeness: (reportData as Record<string, unknown>).data_completeness ?? null,
+      generation_method: "scheduled",
+      generated_by: null,
+    }, { onConflict: "source_schedule_id,reporting_period_start,reporting_period_end" })
+      .select("id, title, generated_at").single();
+    if (insertError || !report) throw new Error(`Report record insert failed (${insertError?.code ?? "unknown"}).`);
 
-      let reportData = null;
-      let rpcError = null;
+    await notifyRecipients(admin, schedule, report.id, title);
 
-      // Generate report based on category using RPC calls
-      switch (schedule.category) {
-        case 'executive':
-          const executiveResult = await supabase.rpc("get_farm_executive_report", {
-            p_farm_id: schedule.farm_id,
-            p_period_start: periodStartStr,
-            p_period_end: periodEndStr,
-          });
-          rpcError = executiveResult.error;
-          reportData = executiveResult.data;
-          break;
+    const { error: finishError } = await admin.from("farm_report_schedules").update({
+      last_run_status: "success",
+      last_run_error: null,
+      next_run_at: nextRunAt(schedule.frequency, now),
+      updated_at: now.toISOString(),
+    }).eq("id", schedule.id);
+    if (finishError) throw new Error(`Schedule completion update failed (${finishError.code ?? "unknown"}).`);
 
-        case 'batch_performance':
-          const batchResult = await supabase.rpc("get_batch_performance_report", {
-            p_farm_id: schedule.farm_id,
-            p_period_start: periodStartStr,
-            p_period_end: periodEndStr,
-          });
-          rpcError = batchResult.error;
-          reportData = batchResult.data;
-          break;
-
-        case 'daily_operations':
-          const dailyResult = await supabase.rpc("get_daily_operations_report", {
-            p_farm_id: schedule.farm_id,
-            p_period_start: periodStartStr,
-            p_period_end: periodEndStr,
-          });
-          rpcError = dailyResult.error;
-          reportData = dailyResult.data;
-          break;
-
-        case 'feed_inventory':
-          const feedResult = await supabase.rpc("get_feed_inventory_report", {
-            p_farm_id: schedule.farm_id,
-            p_period_start: periodStartStr,
-            p_period_end: periodEndStr,
-          });
-          rpcError = feedResult.error;
-          reportData = feedResult.data;
-          break;
-
-        case 'growth_flock_performance':
-          const growthResult = await supabase.rpc("get_growth_flock_performance_report", {
-            p_farm_id: schedule.farm_id,
-            p_period_start: periodStartStr,
-            p_period_end: periodEndStr,
-          });
-          rpcError = growthResult.error;
-          reportData = growthResult.data;
-          break;
-
-        case 'poultry_health':
-          const healthResult = await supabase.rpc("get_poultry_health_report", {
-            p_farm_id: schedule.farm_id,
-            p_period_start: periodStartStr,
-            p_period_end: periodEndStr,
-          });
-          rpcError = healthResult.error;
-          reportData = healthResult.data;
-          break;
-
-        case 'financial_performance':
-          const financialResult = await supabase.rpc("get_financial_performance_report", {
-            p_farm_id: schedule.farm_id,
-            p_period_start: periodStartStr,
-            p_period_end: periodEndStr,
-          });
-          rpcError = financialResult.error;
-          reportData = financialResult.data;
-          break;
-
-        case 'employee_activity':
-          const employeeResult = await supabase.rpc("get_employee_activity_report", {
-            p_farm_id: schedule.farm_id,
-            p_period_start: periodStartStr,
-            p_period_end: periodEndStr,
-          });
-          rpcError = employeeResult.error;
-          reportData = employeeResult.data;
-          break;
-
-        default:
-          console.warn(`Report category not yet implemented: ${schedule.category}`);
-          continue;
-      }
-
-      if (rpcError || !reportData) {
-        console.error(`Failed to generate report for schedule ${schedule.id}:`, {
-          error: rpcError?.message,
-          error_code: rpcError?.code,
-        });
-        continue;
-      }
-
-      // Create farm report record
-      const periodLabel = periodStart.toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
-
-      const { data: report, error: insertError } = await supabase
-        .from("farm_reports")
-        .insert({
-          farm_id: schedule.farm_id,
-          category: schedule.category,
-          reporting_period_start: periodStartStr,
-          reporting_period_end: periodEndStr,
-          title: `${schedule.schedule_name} - ${periodLabel}`,
-          data: reportData,
-          data_completeness: reportData.data_completeness,
-          generation_method: "scheduled",
-          generated_by: "system", // Using system user ID
-        })
-        .select()
-        .single();
-
-      if (insertError || !report) {
-        console.error(`Failed to create report record for schedule ${schedule.id}:`, {
-          error: insertError?.message,
-        });
-        continue;
-      }
-
-      // Generate notification URL for recipients
-      results.push({
-        schedule_id: schedule.id,
-        report_id: report.id,
-        category: schedule.category,
-        farm_id: schedule.farm_id,
-        title: report.title,
-        generated_at: report.created_at,
-      });
-
-      console.info(`Successfully generated report for schedule ${schedule.id}:`, {
-        report_id: report.id,
-        category: schedule.category,
-        farm_id: schedule.farm_id,
-      });
-
-      // TODO: Deliver notifications via farm_notifications
-      // For now, we'll skip this step until the notification system is more complete
-    } catch (error) {
-      console.error(`Unexpected error processing schedule ${schedule.id}:`, error);
-    }
+    return { schedule_id: schedule.id, report_id: report.id, category: schedule.category, farm_id: schedule.farm_id, status: "success" as const };
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "Unexpected schedule processing error.";
+    console.error("Scheduled report failed:", { scheduleId: schedule.id, farmId: schedule.farm_id, message });
+    const retryAt = new Date(Date.now() + 5 * 60 * 1000);
+    const { error: updateError } = await admin.from("farm_report_schedules").update({
+      last_run_status: "failed",
+      last_run_error: message.slice(0, 1000),
+      next_run_at: retryAt.toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("id", schedule.id);
+    if (updateError) console.error("Could not persist failed schedule status:", { scheduleId: schedule.id, code: updateError.code });
+    return { schedule_id: schedule.id, farm_id: schedule.farm_id, category: schedule.category, status: "failed" as const, error: message };
   }
+}
 
-  return results;
+async function notifyRecipients(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  schedule: Schedule,
+  reportId: string,
+  title: string
+) {
+  // The current notification center is in-app and requires a farm user ID.
+  // Email recipients remain stored for a future email channel and are not misrepresented as delivered.
+  const recipientIds = [...new Set(schedule.recipients.filter((value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)))];
+  if (!recipientIds.length) return;
+
+  const { data: memberships, error: membershipError } = await admin.from("farm_memberships")
+    .select("user_id").eq("farm_id", schedule.farm_id).in("user_id", recipientIds);
+  if (membershipError) throw new Error(`Could not verify report recipients (${membershipError.code}).`);
+  const members = (memberships ?? []).map((membership) => membership.user_id);
+  if (!members.length) return;
+
+  const type = schedule.category === "financial_performance" ? "finance"
+    : schedule.category === "feed_inventory" ? "inventory"
+      : schedule.category === "poultry_health" ? "health" : "daily";
+  const { error } = await admin.from("farm_notifications").upsert(members.map((recipientId) => ({
+    farm_id: schedule.farm_id,
+    recipient_id: recipientId,
+    actor_id: null,
+    event_key: `report:${reportId}`,
+    notification_type: type,
+    title: "Scheduled report is ready",
+    message: title.slice(0, 300),
+    href: "/app?tab=reports",
+  })), { onConflict: "farm_id,recipient_id,event_key", ignoreDuplicates: true });
+  if (error) throw new Error(`Could not create report notifications (${error.code}).`);
 }

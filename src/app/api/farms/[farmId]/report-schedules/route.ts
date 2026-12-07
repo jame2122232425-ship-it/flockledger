@@ -18,7 +18,7 @@ const scheduleSchema = z.object({
     'employee_activity',
   ]),
   frequency: z.enum(['daily', 'weekly', 'monthly', 'quarterly', 'yearly']),
-  recipients: z.array(z.string()).optional(), // Either email or user_id
+  recipients: z.array(z.string().uuid()).max(100).optional(),
   reporting_period_offset: z.number().int().min(1).max(30).default(1),
   is_active: z.boolean().default(true),
 });
