@@ -3318,5 +3318,47 @@ main.app-shell .page-content .growth-records-page {
 .report-data-table td { padding: 11px 12px; border-bottom: 1px solid #eef2ef; color: #43594a; font-size: 11px; }
 .report-data-table tr:last-child td { border-bottom: 0; }
 .report-data-list { display: grid; gap: 8px; margin: 0; padding-left: 18px; color: #53655a; font-size: 12px; }
+
+/* Confirmation Dialog */
+.confirmation-dialog { width: min(500px,calc(100vw - 32px)); min-width: 0; max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; border: 1px solid #dce8de; border-radius: 18px; background: #fff; box-shadow: 0 24px 90px #10251b36; }
+
+.confirmation-dialog[open] { position: fixed; inset: auto; top: 50%; left: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%); margin: 0; }
+
+.confirmation-dialog::backdrop { background: #12271c70; backdrop-filter: blur(3px); }
+
+.confirmation-dialog-form { display: grid; gap: 17px; padding: 25px; }
+
+.confirmation-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 2px; }
+
+.confirmation-icon { flex-shrink: 0; border-radius: 12px; background: #fef3c7; padding: 12px; }
+
+.confirmation-icon.warning { color: #d97706; }
+
+.confirmation-dialog-header h2 { margin: 2px 0 0; color: #1b392b; font-size: 23px; font-weight: 600; letter-spacing: -0.03em; }
+
+.confirmation-message { margin: 3px 0 0; color: #556b5b; font-size: 15px; line-height: 1.5; font-weight: 400; }
+
+.confirmation-subtext { margin-top: 2px; padding: 13px 15px; border: 1px solid #e6ede8; border-radius: 10px; background: #fcfdfc; color: #435d4c; font-size: 13px; line-height: 1.5; }
+
+.confirmation-subtext-single { margin-top: 2px; padding: 13px 15px; border: 1px solid #e6ede8; border-radius: 10px; background: #fcfdfc; color: #435d4c; font-size: 13px; line-height: 1.5; }
+
+.confirmation-details { margin-top: 2px; border: 1px solid #e6ede8; border-radius: 10px; background: #fcfdfc; overflow: hidden; }
+
+.confirmation-details-summary { padding: 13px 15px; color: #75847a; font-size: 13px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+
+.confirmation-details-summary:hover { background: #f8faf9; }
+
+.confirmation-details-summary::after { content: ''; flex: 1; display: block; height: 1px; background: #e8eee9; }
+
+.confirmation-details-value { padding: 13px 15px; color: #274134; font-size: 13px; font-weight: 600; border-top: 1px solid #e6ede8; }
+
+.confirmation-dialog-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid #edf1ee; }
+
+.menu-item-danger { color: #dc2626; background: #fef2f2; }
+
+.menu-item-danger:hover:not(:disabled) { color: #dc2626; background: #fee2e2; }
+
+.menu-item-danger:focus-visible:not(:disabled) { color: #dc2626; background: #fee2e2; outline: 3px solid #dc2626; outline-offset: 2px; }
+
 @media (max-width: 900px) { .reports-summary-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 600px) { .reports-page .page-header { align-items: flex-start; padding: 20px; } .reports-page .page-header-actions { width: 100%; } .reports-page .page-header-actions .button { flex: 1; justify-content: center; padding-inline: 8px; font-size: 11px; } .reports-summary-grid { gap: 9px; margin: 12px 0 16px; } .reports-summary-card { min-height: 84px; gap: 9px; padding: 11px; } .reports-summary-card .summary-icon { width: 34px; height: 34px; flex-basis: 34px; } .reports-summary-card strong { font-size: 19px; } .reports-summary-card strong.summary-date { font-size: 15px; } .reports-list-heading { align-items: flex-start; padding: 18px 16px 13px; } .reports-filters { flex-wrap: wrap; padding: 0 16px 14px; } .reports-search { width: 100%; } .reports-category-filter,.reports-category-filter select { flex: 1; width: 100%; } .reports-result-count { margin-left: 0; } .reports-page .reports-content-card { border-radius: 13px; } .reports-page .dialog { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); } .reports-page .dialog-form { gap: 15px; padding: 20px 18px; } .reports-page .form-row { grid-template-columns: minmax(0,1fr); gap: 14px; } .reports-page .dialog-header h2 { font-size: 21px; } .reports-page .dialog-footer { flex-wrap: wrap; } .reports-page .dialog-footer .button { flex: 1 1 120px; justify-content: center; } .report-metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .report-metric { padding: 10px; } .report-metric > strong { font-size: 13px; } }

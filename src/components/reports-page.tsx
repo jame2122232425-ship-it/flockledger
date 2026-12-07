@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Icon } from "@/components/app-icon";
 import { request, type PageMetadata } from "@/lib/client/request";
 import { formatKes, formatNumber, shortDate } from "@/lib/format";
+import { useConfirmation } from "@/contexts/confirmation-context";
 
 type ReportCategory =
   | "executive"
@@ -368,8 +369,43 @@ export function ReportsPage({ farmId }: { farmId: string }) {
     setDialogError("");
   };
 
+  const { show: showConfirmation } = useConfirmation();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleDeleteReport = async (reportId: string) => {
+    const report = reports.find((r) => r.id === reportId);
+    const reportTitle = report?.title || "Report";
+    const reportType = report?.category ? report.category.replace(/_/g, " ") : "Report";
+
+    showConfirmation({
+      title: "Delete report",
+      message: "Are you sure you want to delete this report? This action cannot be undone.",
+      actionName: "Delete",
+      confirmLabel: "Delete",
+      showAffectedItem: { type: reportType, value: reportTitle },
+      onConfirm: async () => {
+        setDeletingId(reportId);
+        try {
+          await request(`/api/farms/${encodeURIComponent(farmId)}/reports/${encodeURIComponent(reportId)}`, {
+            method: "DELETE",
+          });
+          setReports((current) => current.filter((r) => r.id !== reportId));
+          setReportsPagination((current) => ({ ...current, total: Math.max(0, current.total - 1) }));
+          if (selectedReport?.id === reportId) {
+            setSelectedReport(null);
+          }
+        } catch (error) {
+          alert(error instanceof Error ? error.message : "Could not delete report.");
+        } finally {
+          setDeletingId(null);
+        }
+      },
+    });
+  };
+
   function renderReportActions(report: FarmReport) {
     const isOpen = openReportMenuId === report.id;
+    const isDeleting = deletingId === report.id;
     return (
       <span className="batch-row-actions reports-row-actions">
         <button
@@ -386,7 +422,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             }
             const rect = event.currentTarget.getBoundingClientRect();
             const width = 196;
-            const height = 96;
+            const height = 132;
             const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
             const top = rect.bottom + height <= window.innerHeight - 12
               ? rect.bottom + 8
@@ -401,6 +437,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             <div className="batch-row-actions-menu" style={{ top: reportMenuPosition.top, left: reportMenuPosition.left }}>
               <button type="button" onClick={() => { setOpenReportMenuId(""); setSelectedReport(report); }}>View report</button>
               <button type="button" onClick={() => { setOpenReportMenuId(""); window.open(`/api/farms/${encodeURIComponent(farmId)}/reports/${encodeURIComponent(report.id)}/template`, "_blank", "noopener,noreferrer"); }}>Open formatted report</button>
+              <button type="button" className="menu-item-danger" disabled={isDeleting} onClick={(e) => { e.preventDefault(); setOpenReportMenuId(""); handleDeleteReport(report.id); }}>{isDeleting ? "Deleting…" : "Delete report"}</button>
             </div>
           </>,
           document.body,
@@ -542,6 +579,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                     </div>
                     <div className="mobile-list-actions">
                       <button className="button button-secondary report-open-button" type="button" onClick={() => setSelectedReport(report)}>View report</button>
+                      <button className="button button-secondary" type="button" onClick={() => handleDeleteReport(report.id, report.title)}>Delete</button>
                     </div>
                   </article>
                   );
@@ -861,6 +899,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
           </footer>
         </form>
       </dialog>
+      <ConfirmationDialog />
     </section>
   );
 }
