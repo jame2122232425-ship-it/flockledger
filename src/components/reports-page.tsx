@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "@/components/app-icon";
 import { request, type PageMetadata } from "@/lib/client/request";
-import { shortDate } from "@/lib/format";
+import { formatKes, formatNumber, shortDate } from "@/lib/format";
 
 type ReportCategory =
   | "executive"
@@ -29,6 +30,8 @@ interface FarmReport {
   data_completeness: DataCompleteness;
   generated_at: string;
   generated_by: string | null;
+  generated_by_name?: string | null;
+  generated_by_role?: string | null;
   generation_method: "manual" | "scheduled";
   file_url: string | null;
   report_version: number;
@@ -91,6 +94,18 @@ function formatFrequency(freq: string): string {
   return freq.charAt(0).toUpperCase() + freq.slice(1).replace("_", " ");
 }
 
+function reportGenerator(report: FarmReport) {
+  if (!report.generated_by) {
+    return { name: "System", role: report.generation_method === "scheduled" ? "Scheduled report" : "Automated" };
+  }
+  return {
+    name: report.generated_by_name || `User ${report.generated_by.slice(0, 8)}`,
+    role: report.generated_by_role
+      ? `Current role: ${report.generated_by_role.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}`
+      : "No longer a farm member",
+  };
+}
+
 function getCompletenessBadge(completeness: DataCompleteness) {
   const tone = COMPLETENESS_TONES[completeness];
   return (
@@ -98,9 +113,63 @@ function getCompletenessBadge(completeness: DataCompleteness) {
   );
 }
 
+const HIDDEN_REPORT_KEYS = new Set([
+  "farm_id", "batch_id", "reporting_period_start", "reporting_period_end",
+  "generated_at", "data_completeness",
+]);
+
+function reportLabel(value: string) {
+  return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function reportValue(label: string, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") {
+    if (/(?:_kes|revenue|cash_collected|receivables|cost_per_bird|profit_per_bird)/i.test(label)) return formatKes(value);
+    if (/_percent$|margin_percent|survival_rate_percent/i.test(label)) return `${formatNumber(value, 2)}%`;
+    if (/_kg$/i.test(label)) return `${formatNumber(value, 2)} kg`;
+    return formatNumber(value, 2);
+  }
+  if (typeof value === "string") {
+    if (/^\d{4}-\d\d-\d\d(?:T.*)?$/.test(value)) return shortDate(value);
+    return value.replace(/_/g, " ");
+  }
+  return "Details";
+}
+
+function ReportDataTable({ rows }: { rows: Record<string, unknown>[] }) {
+  const columns = [...new Set(rows.flatMap((row) => Object.keys(row).filter((key) =>
+    !HIDDEN_REPORT_KEYS.has(key.toLowerCase()) && !key.toLowerCase().endsWith("_id"),
+  )))];
+  if (!rows.length || !columns.length) return <div className="report-data-empty">No records are available in this section.</div>;
+  return <div className="report-data-table-wrap"><table className="report-data-table"><thead><tr>{columns.map((key) => <th key={key}>{reportLabel(key)}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={String(row.id ?? row.batch_code ?? index)}>{columns.map((key) => <td key={key}>{reportValue(key, row[key])}</td>)}</tr>)}</tbody></table></div>;
+}
+
+function ReportDataSection({ label, value }: { label: string; value: unknown }) {
+  if (Array.isArray(value)) {
+    if (!value.length) return <section className="report-detail-section"><h3>{reportLabel(label)}</h3><div className="report-data-empty">No records match this report section for the selected period.</div></section>;
+    if (value.every((row) => row && typeof row === "object" && !Array.isArray(row))) return <section className="report-detail-section"><h3>{reportLabel(label)}</h3><ReportDataTable rows={value as Record<string, unknown>[]}/></section>;
+    return <section className="report-detail-section"><h3>{reportLabel(label)}</h3><ul className="report-data-list">{value.map((item, index) => <li key={index}>{reportValue(label, item)}</li>)}</ul></section>;
+  }
+  if (value && typeof value === "object") return <section className="report-detail-section"><h3>{reportLabel(label)}</h3><ReportDataView data={value as Record<string, unknown>} /></section>;
+  return <div className="report-metric"><span>{reportLabel(label)}</span><strong>{reportValue(label, value)}</strong></div>;
+}
+
+function ReportDataView({ data }: { data: Record<string, unknown> }) {
+  const entries = Object.entries(data).filter(([key]) => !HIDDEN_REPORT_KEYS.has(key.toLowerCase()) && !key.toLowerCase().endsWith("_id"));
+  if (!entries.length) return <div className="report-data-empty">No report details are available.</div>;
+  return <div className="report-data-view">
+    <div className="report-metric-grid">{entries.filter(([, value]) => value === null || typeof value !== "object").map(([key, value]) => <ReportDataSection key={key} label={key} value={value}/>)}</div>
+    {entries.filter(([, value]) => value !== null && typeof value === "object").map(([key, value]) => <ReportDataSection key={key} label={key} value={value}/>) }
+  </div>;
+}
+
 export function ReportsPage({ farmId }: { farmId: string }) {
   const [view, setView] = useState<"reports" | "schedules">("reports");
   const [selectedReport, setSelectedReport] = useState<FarmReport | null>(null);
+  const [openReportMenuId, setOpenReportMenuId] = useState("");
+  const [reportMenuPosition, setReportMenuPosition] = useState<{ top: number; left: number } | null>(null);
   // Reports list state
   const [reports, setReports] = useState<FarmReport[]>([]);
   const [reportsPagination, setReportsPagination] = useState<PageMetadata>({ page: 1, pageSize: 20, total: 0, hasMore: false });
@@ -297,12 +366,53 @@ export function ReportsPage({ farmId }: { farmId: string }) {
     setDialogError("");
   };
 
+  function renderReportActions(report: FarmReport) {
+    const isOpen = openReportMenuId === report.id;
+    return (
+      <span className="batch-row-actions reports-row-actions">
+        <button
+          type="button"
+          className="batch-row-actions-trigger"
+          aria-label={`Actions for ${report.title}`}
+          aria-haspopup="true"
+          aria-expanded={isOpen}
+          title="Actions"
+          onClick={(event) => {
+            if (isOpen) {
+              setOpenReportMenuId("");
+              return;
+            }
+            const rect = event.currentTarget.getBoundingClientRect();
+            const width = 196;
+            const height = 55;
+            const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+            const top = rect.bottom + height <= window.innerHeight - 12
+              ? rect.bottom + 8
+              : Math.max(12, rect.top - height - 8);
+            setReportMenuPosition({ top, left });
+            setOpenReportMenuId(report.id);
+          }}
+        ><span aria-hidden="true">⋮</span></button>
+        {isOpen && reportMenuPosition && typeof document !== "undefined" && createPortal(
+          <>
+            <button className="batch-menu-dismiss" type="button" aria-label="Close actions menu" onClick={() => setOpenReportMenuId("")} />
+            <div className="batch-row-actions-menu" style={{ top: reportMenuPosition.top, left: reportMenuPosition.left }}>
+              <button type="button" onClick={() => { setOpenReportMenuId(""); setSelectedReport(report); }}>View report</button>
+            </div>
+          </>,
+          document.body,
+        )}
+      </span>
+    );
+  }
+
   return (
     <section className="reports-page" aria-labelledby="reports-heading">
       <header className="page-header">
         <div>
           <p className="eyebrow">FARM REPORTS</p>
           <h1 id="reports-heading">Performance Reports</h1>
+          <p className="reports-page-description">Create, review, and schedule clear snapshots of your farm’s performance.</p>
         </div>
         <div className="page-header-actions">
           <button className="button button-secondary" type="button" onClick={openGenerateDialog}>
@@ -323,6 +433,13 @@ export function ReportsPage({ farmId }: { farmId: string }) {
         </div>
       )}
 
+      <div className="reports-summary-grid" aria-label="Report overview">
+        <article className="reports-summary-card"><span className="summary-icon"><Icon name="report" /></span><div><span>Saved reports</span><strong>{reportsPagination.total}</strong><small>Generated for this farm</small></div></article>
+        <article className="reports-summary-card"><span className="summary-icon"><Icon name="batch" /></span><div><span>Schedules</span><strong>{schedulesPagination.total}</strong><small>Configured report schedules</small></div></article>
+        <article className="reports-summary-card"><span className="summary-icon"><Icon name="batch" /></span><div><span>Active schedules</span><strong>{schedules.filter((schedule) => schedule.active).length}</strong><small>Currently enabled on this page</small></div></article>
+        <article className="reports-summary-card"><span className="summary-icon"><Icon name="report" /></span><div><span>Latest report</span><strong className="summary-date">{reports[0]?.generated_at ? shortDate(reports[0].generated_at) : "—"}</strong><small>{reports[0]?.title ?? "No reports generated yet"}</small></div></article>
+      </div>
+
       {/* Generated Reports Tab */}
       <div className="reports-tabs">
         <button
@@ -330,14 +447,14 @@ export function ReportsPage({ farmId }: { farmId: string }) {
           type="button"
           onClick={() => setView("reports")}
         >
-          Generated Reports ({reportsPagination.total})
+          Generated Reports <span className="reports-tab-count">{reportsPagination.total}</span>
         </button>
         <button
           className={`reports-tab ${view === "schedules" ? "active" : ""}`}
           type="button"
           onClick={() => setView("schedules")}
         >
-          Schedules ({schedulesPagination.total})
+          Schedules <span className="reports-tab-count">{schedulesPagination.total}</span>
         </button>
       </div>
 
@@ -358,8 +475,16 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             </div>
           ) : (
             <>
-              <div className="table-responsive">
-                <table className="data-table" role="table">
+              <section className="content-card table-card reports-content-card">
+                <div className="table-toolbar">
+                  <div>
+                    <h2 className="table-title">Generated reports</h2>
+                    <p className="table-subtitle">Review saved reports and their reporting periods.</p>
+                  </div>
+                  <span className="table-hint">{reportsPagination.total} total</span>
+                </div>
+                <div className="table-scroll desktop-table-scroll reports-desktop-table">
+                <table className="reports-table">
                   <thead>
                     <tr>
                       <th scope="col">Report</th>
@@ -372,7 +497,9 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {reports.map((report) => (
+                    {reports.map((report) => {
+                      const generator = reportGenerator(report);
+                      return (
                       <tr key={report.id}>
                         <td className="report-title-cell">
                           <strong>{report.title}</strong>
@@ -387,12 +514,35 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                         </td>
                         <td>{getCompletenessBadge(report.data_completeness)}</td>
                         <td>{shortDate(report.generated_at)}</td>
-                        <td>{report.generated_by ? "Farm member" : "System"}</td>
-                        <td><button className="button button-secondary report-open-button" type="button" onClick={() => setSelectedReport(report)}>View report</button></td>
+                        <td className="reports-generator-cell"><strong>{generator.name}</strong><small>{generator.role}</small></td>
+                        <td>{renderReportActions(report)}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
+              </div>
+              <div className="mobile-list reports-mobile-list">
+                {reports.map((report) => {
+                  const generator = reportGenerator(report);
+                  return (
+                  <article className="mobile-list-card" key={report.id}>
+                    <div className="mobile-list-card-top">
+                      <span><strong>{report.title}</strong><small>{formatCategory(report.category)}</small></span>
+                      {getCompletenessBadge(report.data_completeness)}
+                    </div>
+                    <div className="mobile-list-values">
+                      <span><small>Period</small><strong>{shortDate(report.reporting_period_start)} – {shortDate(report.reporting_period_end)}</strong></span>
+                      <span><small>Generated</small><strong>{shortDate(report.generated_at)}</strong></span>
+                      <span className="reports-generator-mobile"><small>Created by</small><strong>{generator.name} · {generator.role}</strong></span>
+                      <span><small>Method</small><strong>{report.generation_method}</strong></span>
+                    </div>
+                    <div className="mobile-list-actions">
+                      <button className="button button-secondary report-open-button" type="button" onClick={() => setSelectedReport(report)}>View report</button>
+                    </div>
+                  </article>
+                  );
+                })}
               </div>
 
               {reportsPagination.hasMore && (
@@ -407,6 +557,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                   </button>
                 </div>
               )}
+              </section>
             </>
           )}
         </>
@@ -427,8 +578,16 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             </div>
           ) : (
             <>
-              <div className="table-responsive">
-                <table className="data-table" role="table">
+              <section className="content-card table-card reports-content-card">
+                <div className="table-toolbar">
+                  <div>
+                    <h2 className="table-title">Report schedules</h2>
+                    <p className="table-subtitle">Monitor scheduled report delivery and status.</p>
+                  </div>
+                  <span className="table-hint">{schedulesPagination.total} total</span>
+                </div>
+                <div className="table-scroll desktop-table-scroll reports-desktop-table">
+                <table className="reports-table reports-schedules-table">
                   <thead>
                     <tr>
                       <th scope="col">Schedule</th>
@@ -467,6 +626,21 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                   </tbody>
                 </table>
               </div>
+              <div className="mobile-list reports-mobile-list">
+                {schedules.map((schedule) => (
+                  <article className="mobile-list-card" key={schedule.id}>
+                    <div className="mobile-list-card-top">
+                      <span><strong>{schedule.schedule_name}</strong><small>{formatCategory(schedule.category)} · {formatFrequency(schedule.frequency)}</small></span>
+                      <span className={`status-badge ${schedule.active ? "active" : "inactive"}`}>{schedule.active ? "Active" : "Inactive"}</span>
+                    </div>
+                    {schedule.recipients.length > 0 && <p className="schedule-recipients">{schedule.recipients.join(", ")}</p>}
+                    <div className="mobile-list-values">
+                      <span><small>Next run</small><strong>{schedule.next_run_at ? shortDate(schedule.next_run_at) : "—"}</strong></span>
+                      <span><small>Last run</small><strong>{schedule.last_run_status ?? "Not run"}</strong></span>
+                    </div>
+                  </article>
+                ))}
+              </div>
 
               {schedulesPagination.hasMore && (
                 <div className="pagination">
@@ -480,6 +654,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                   </button>
                 </div>
               )}
+              </section>
             </>
           )}
         </>
@@ -494,7 +669,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             </header>
             <div className="report-detail-meta"><span>{shortDate(selectedReport.reporting_period_start)} – {shortDate(selectedReport.reporting_period_end)}</span><span>Generated {shortDate(selectedReport.generated_at)}</span>{getCompletenessBadge(selectedReport.data_completeness)}</div>
             {selectedReport.summary && <p className="report-detail-summary">{selectedReport.summary}</p>}
-            <div className="report-detail-data">{Object.entries(selectedReport.data ?? {}).filter(([key]) => !["farm_id", "reporting_period_start", "reporting_period_end", "generated_at"].includes(key)).map(([key, value]) => <section className="report-detail-section" key={key}><h3>{key.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</h3>{value && typeof value === "object" ? <pre>{JSON.stringify(value, null, 2)}</pre> : <p>{String(value ?? "—")}</p>}</section>)}{Object.keys(selectedReport.data ?? {}).length === 0 && <p>No report data is available.</p>}</div>
+            <div className="report-detail-data"><ReportDataView data={selectedReport.data ?? {}}/></div>
             <footer className="dialog-footer">{selectedReport.file_url && <a className="button button-primary" href={selectedReport.file_url} target="_blank" rel="noreferrer">Open report file</a>}<button type="button" className="button button-secondary" onClick={() => setSelectedReport(null)}>Close</button></footer>
           </div>
         </dialog>

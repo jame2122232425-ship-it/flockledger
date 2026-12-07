@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { apiError, isUuid } from "@/lib/api";
 import { parsePagination, paginationMetadata, paginationRange } from "@/lib/api/pagination";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const farmIdParamSchema = z.object({ farmId: z.string().uuid() });
@@ -75,8 +76,8 @@ export async function GET(
 
     const { page, pageSize, from, to } = getPaginationBounds(parsed);
 
-    // Fetch reports with filters. Auth users are not exposed through PostgREST;
-    // the generator id is enough to display an appropriate attribution label.
+    // Fetch farm-scoped reports. Auth user details are added below through
+    // narrowly scoped profile and membership lookups.
     let query = supabase
       .from("farm_reports")
       .select("*", { count: "exact" })
@@ -102,10 +103,35 @@ export async function GET(
       return apiError("Could not load farm reports.", 500);
     }
 
+    const reportRows = reports ?? [];
+    const generatorIds = [...new Set(reportRows.flatMap((report) => report.generated_by ? [report.generated_by] : []))];
+    const namesByUserId = new Map<string, string | null>();
+    const rolesByUserId = new Map<string, string>();
+    if (generatorIds.length) {
+      try {
+        const admin = createSupabaseAdminClient();
+        const [profileResult, membershipResult] = await Promise.all([
+          admin.from("profiles").select("id, full_name").in("id", generatorIds),
+          admin.from("farm_memberships").select("user_id, role").eq("farm_id", farmIdParam).in("user_id", generatorIds),
+        ]);
+        if (profileResult.error) console.error("Failed to load report generator names:", profileResult.error.code);
+        else for (const profile of profileResult.data ?? []) namesByUserId.set(profile.id, profile.full_name);
+        if (membershipResult.error) console.error("Failed to load report generator roles:", membershipResult.error.code);
+        else for (const membership of membershipResult.data ?? []) rolesByUserId.set(membership.user_id, membership.role);
+      } catch (lookupError) {
+        console.error("Failed to load report generator details:", lookupError);
+      }
+    }
+    const reportsWithGenerator = reportRows.map((report) => ({
+      ...report,
+      generated_by_name: report.generated_by ? namesByUserId.get(report.generated_by) ?? null : null,
+      generated_by_role: report.generated_by ? rolesByUserId.get(report.generated_by) ?? null : null,
+    }));
+
     const metadata = buildPaginationMetadata(count, page, pageSize);
 
     return NextResponse.json({
-      data: reports,
+      data: reportsWithGenerator,
       pagination: metadata,
     });
   } catch (error) {
