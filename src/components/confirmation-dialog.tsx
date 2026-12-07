@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 interface AffectedItem {
@@ -35,8 +35,7 @@ export function ConfirmationDialog() {
       setTimeout(() => {
         const element = dialogRef.current;
         if (element && currentId === instanceIdRef.current) {
-          const focusTarget = "auto";
-          element.showModal(focusTarget);
+          element.showModal();
         }
       }, 0);
     },

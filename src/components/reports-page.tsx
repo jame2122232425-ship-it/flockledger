@@ -579,7 +579,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                     </div>
                     <div className="mobile-list-actions">
                       <button className="button button-secondary report-open-button" type="button" onClick={() => setSelectedReport(report)}>View report</button>
-                      <button className="button button-secondary" type="button" onClick={() => handleDeleteReport(report.id, report.title)}>Delete</button>
+                      <button className="button button-secondary" type="button" onClick={() => handleDeleteReport(report.id)}>Delete</button>
                     </div>
                   </article>
                   );
@@ -899,7 +899,6 @@ export function ReportsPage({ farmId }: { farmId: string }) {
           </footer>
         </form>
       </dialog>
-      <ConfirmationDialog />
     </section>
   );
 }
