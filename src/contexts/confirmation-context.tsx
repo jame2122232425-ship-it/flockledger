@@ -16,19 +16,11 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
     setConfig(conf);
   }, []);
 
-  const handleCancel = () => {
-    setConfig(null);
-    config?.onCancel?.();
-  };
-
-  const handleConfirm = () => {
-    setConfig(null);
-    config?.onConfirm();
-  };
+  const handleClose = useCallback(() => setConfig(null), []);
 
   return (
     <ConfirmationContext.Provider value={{ show }}>
-      <ConfirmationDialog />
+      <ConfirmationDialog config={config} onClose={handleClose} />
       {children}
     </ConfirmationContext.Provider>
   );

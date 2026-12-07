@@ -3322,13 +3322,13 @@ main.app-shell .page-content .growth-records-page {
 /* Confirmation Dialog */
 .confirmation-dialog { width: min(500px,calc(100vw - 32px)); min-width: 0; max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; border: 1px solid #dce8de; border-radius: 18px; background: #fff; box-shadow: 0 24px 90px #10251b36; }
 
-.confirmation-dialog[open] { position: fixed; inset: auto; top: 50%; left: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%); margin: 0; }
+.confirmation-dialog[open] { position: fixed; inset: 0; margin: auto; transform: none; }
 
 .confirmation-dialog::backdrop { background: #12271c70; backdrop-filter: blur(3px); }
 
 .confirmation-dialog-form { display: grid; gap: 17px; padding: 25px; }
 
-.confirmation-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 2px; }
+.confirmation-dialog-header { display: flex; align-items: flex-start; justify-content: flex-start; gap: 16px; margin-bottom: 2px; }
 
 .confirmation-icon { flex-shrink: 0; border-radius: 12px; background: #fef3c7; padding: 12px; }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 
 interface AffectedItem {
@@ -20,32 +20,14 @@ export interface ConfirmationConfig {
   blocking?: boolean;
 }
 
-export function ConfirmationDialog() {
-  const [config, setConfig] = useState<ConfirmationConfig | null>(null);
-  const [isMounted, setIsMounted] = useState(false);
+interface ConfirmationDialogProps {
+  config: ConfirmationConfig | null;
+  onClose: () => void;
+}
+
+export function ConfirmationDialog({ config, onClose }: ConfirmationDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const firstConfirmFocusRef = useRef<HTMLButtonElement>(null);
-  const instanceIdRef = useRef(0);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  const confirm = useCallback(
-    (conf: ConfirmationConfig) => {
-      instanceIdRef.current += 1;
-      const currentId = instanceIdRef.current;
-      setConfig(conf);
-      // Allow React state to settle before showing dialog
-      setTimeout(() => {
-        const element = dialogRef.current;
-        if (element && currentId === instanceIdRef.current) {
-          element.showModal();
-        }
-      }, 0);
-    },
-    []
-  );
 
   const handleCancel = useCallback(() => {
     if (!config) return;
@@ -55,26 +37,27 @@ export function ConfirmationDialog() {
     }
     const originalOnCancel = config.onCancel;
     setTimeout(() => {
-      if (config) {
-        setConfig(null);
-        originalOnCancel?.();
-      }
+      onClose();
+      originalOnCancel?.();
     }, 200); // Wait for close animation
-  }, [config]);
+  }, [config, onClose]);
 
   const handleConfirm = useCallback(() => {
     if (!config) return;
     const originalOnConfirm = config.onConfirm;
     setTimeout(() => {
-      setConfig(null);
+      onClose();
       originalOnConfirm();
     }, 200);
-  }, [config]);
+  }, [config, onClose]);
 
-  const handleBackdropClick = () => {
-    if (config?.blocking) return;
+  const handleDialogCancel = useCallback((event: SyntheticEvent<HTMLDialogElement>) => {
+    if (config?.blocking) {
+      event.preventDefault();
+      return;
+    }
     handleCancel();
-  };
+  }, [config?.blocking, handleCancel]);
 
   useEffect(() => {
     const element = dialogRef.current;
@@ -84,32 +67,18 @@ export function ConfirmationDialog() {
   }, [config]);
 
   useEffect(() => {
-    const element = dialogRef.current;
-    if (!element) return;
-    if (config?.blocking) {
-      element.addEventListener("cancel", (e) => {
-        e.preventDefault();
-        handleBackdropClick();
-      });
-    }
-    return () => {
-      element.removeEventListener("cancel", handleBackdropClick);
-    };
-  }, [config?.blocking, handleBackdropClick]);
-
-  useEffect(() => {
     if (config?.blocking) {
       setTimeout(() => firstConfirmFocusRef.current?.focus(), 100);
     }
   }, [config?.blocking]);
 
-  if (!isMounted) return null;
+  if (!config) return null;
 
   return createPortal(
     <dialog
       ref={dialogRef}
       className="confirmation-dialog"
-      onCancel={config?.blocking ? handleBackdropClick : handleCancel}
+      onCancel={handleDialogCancel}
     >
       <div className="confirmation-dialog-form">
         <header className="confirmation-dialog-header">
