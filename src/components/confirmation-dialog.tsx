@@ -22,9 +22,14 @@ export interface ConfirmationConfig {
 
 export function ConfirmationDialog() {
   const [config, setConfig] = useState<ConfirmationConfig | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const firstConfirmFocusRef = useRef<HTMLButtonElement>(null);
   const instanceIdRef = useRef(0);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   const confirm = useCallback(
     (conf: ConfirmationConfig) => {
@@ -97,6 +102,8 @@ export function ConfirmationDialog() {
       setTimeout(() => firstConfirmFocusRef.current?.focus(), 100);
     }
   }, [config?.blocking]);
+
+  if (!isMounted) return null;
 
   return createPortal(
     <dialog
