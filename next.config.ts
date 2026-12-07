@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.180.44"],
   cacheComponents: true,
   partialPrefetching: true,
+  outputFileTracingIncludes: {
+    "/api/farms/**": ["./reports/farm_report_template.html"],
+  },
   headers() {
     return [
       {

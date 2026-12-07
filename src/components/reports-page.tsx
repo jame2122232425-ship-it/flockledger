@@ -14,7 +14,8 @@ type ReportCategory =
   | "feed_inventory"
   | "poultry_health"
   | "financial_performance"
-  | "employee_activity";
+  | "employee_activity"
+  | "general";
 
 type DataCompleteness = "complete" | "partially_complete" | "provisional" | "unavailable" | "reconciliation_required";
 
@@ -68,6 +69,7 @@ const CATEGORY_LABELS: Record<ReportCategory, string> = {
   poultry_health: "Poultry Health",
   financial_performance: "Financial Performance",
   employee_activity: "Employee Activity",
+  general: "General Farm Report",
 };
 
 const COMPLETENESS_LABELS: Record<DataCompleteness, string> = {
@@ -384,7 +386,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             }
             const rect = event.currentTarget.getBoundingClientRect();
             const width = 196;
-            const height = 55;
+            const height = 96;
             const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
             const top = rect.bottom + height <= window.innerHeight - 12
               ? rect.bottom + 8
@@ -398,6 +400,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             <button className="batch-menu-dismiss" type="button" aria-label="Close actions menu" onClick={() => setOpenReportMenuId("")} />
             <div className="batch-row-actions-menu" style={{ top: reportMenuPosition.top, left: reportMenuPosition.left }}>
               <button type="button" onClick={() => { setOpenReportMenuId(""); setSelectedReport(report); }}>View report</button>
+              <button type="button" onClick={() => { setOpenReportMenuId(""); window.open(`/api/farms/${encodeURIComponent(farmId)}/reports/${encodeURIComponent(report.id)}/template`, "_blank", "noopener,noreferrer"); }}>Open formatted report</button>
             </div>
           </>,
           document.body,
@@ -702,6 +705,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
               <option value="poultry_health">Poultry Health</option>
               <option value="financial_performance">Financial Performance</option>
               <option value="employee_activity">Employee Activity</option>
+              <option value="general">General Farm Report</option>
             </select>
           </div>
 
@@ -791,6 +795,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
               <option value="poultry_health">Poultry Health</option>
               <option value="financial_performance">Financial Performance</option>
               <option value="employee_activity">Employee Activity</option>
+              <option value="general">General Farm Report</option>
             </select>
           </div>
 

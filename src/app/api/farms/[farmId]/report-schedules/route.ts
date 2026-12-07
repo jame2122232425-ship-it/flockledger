@@ -16,6 +16,7 @@ const scheduleSchema = z.object({
     'poultry_health',
     'financial_performance',
     'employee_activity',
+    'general',
   ]),
   frequency: z.enum(['daily', 'weekly', 'monthly', 'quarterly', 'yearly']),
   recipients: z.array(z.string().uuid()).max(100).optional(),

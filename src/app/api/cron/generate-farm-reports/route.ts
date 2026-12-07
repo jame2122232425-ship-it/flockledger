@@ -14,7 +14,7 @@ type Schedule = {
 
 const categories = new Set([
   "executive", "batch_performance", "daily_operations", "growth_flock_performance",
-  "feed_inventory", "poultry_health", "financial_performance", "employee_activity",
+  "feed_inventory", "poultry_health", "financial_performance", "employee_activity", "general",
 ]);
 
 function nextRunAt(frequency: Schedule["frequency"], now: Date) {

@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlockLedger Farm Report Template</title>
+<style>
+  :root {
+    --bg-page: #f8fafc;
+    --bg-white: #ffffff;
+    --bg-card: #f1f5f9;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #94a3b8;
+    --accent-primary: #1e40af;
+    --accent-primary-light: #dbeafe;
+    --accent-secondary: #059669;
+    --accent-secondary-light: #d1fae5;
+    --accent-warning: #d97706;
+    --accent-warning-light: #fef3c7;
+    --accent-danger: #dc2626;
+    --accent-danger-light: #fee2e2;
+    --border-light: #e2e8f0;
+    --border-medium: #cbd5e1;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.1);
+    --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.1);
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 16px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-page: #0f172a;
+      --bg-white: #1e293b;
+      --bg-card: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #64748b;
+      --accent-primary: #60a5fa;
+      --accent-primary-light: #1e3a5f;
+      --accent-secondary: #34d399;
+      --accent-secondary-light: #064e3b;
+      --accent-warning: #fbbf24;
+      --accent-warning-light: #78350f;
+      --accent-danger: #f87171;
+      --accent-danger-light: #7f1d1d;
+      --border-light: #334155;
+      --border-medium: #475569;
+    }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    line-height: 1.6;
+    padding: 24px;
+    min-height: 100vh;
+  }
+
+  .report-container {
+    max-width: 1000px;
+    margin: 0 auto;
+    background: var(--bg-white);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+  }
+
+  .report-toolbar { max-width: 1000px; margin: 0 auto 12px; text-align: right; }
+  .report-toolbar button {
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-sm);
+    background: var(--bg-white);
+    color: var(--text-primary);
+    padding: 10px 16px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* ======================== HEADER ======================== */
+  .report-header {
+    background: linear-gradient(135deg, var(--accent-primary) 0%, #3b82f6 100%);
+    color: white;
+    padding: 40px;
+    position: relative;
+  }
+
+  .report-header::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    opacity: 0.5;
+  }
+
+  .header-content { position: relative; z-index: 1; }
+
+  .report-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 16px;
+    font-size: 0.85rem;
+  }
+
+  .meta-badge {
+    background: rgba(255,255,255,0.15);
+    backdrop-filter: blur(8px);
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+
+  .meta-badge span {
+    font-weight: 600;
+    margin-right: 6px;
+  }
+
+  .report-title {
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 4px;
+  }
+
+  .report-subtitle {
+    opacity: 0.9;
+    font-size: 1.1rem;
+    font-weight: 400;
+  }
+
+  /* ======================== BODY ======================== */
+  .report-body { padding: 40px; }
+
+  .section {
+    margin-bottom: 40px;
+  }
+
+  .section:last-child { margin-bottom: 0; }
+
+  .report-detail-group {
+    margin-top: 20px;
+    padding: 20px;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    background: var(--bg-white);
+    break-inside: avoid;
+  }
+
+  .report-detail-group > h3,
+  .report-detail-table > h4 {
+    margin-bottom: 14px;
+    color: var(--text-primary);
+    text-transform: capitalize;
+  }
+
+  .report-detail-table { margin-top: 18px; }
+
+  .section-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 20px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border-light);
+  }
+
+  .section-title::before {
+    content: '';
+    width: 8px;
+    height: 24px;
+    background: var(--accent-primary);
+    border-radius: 4px;
+  }
+
+  /* ======================== KPI GRID ======================== */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+  }
+
+  .kpi-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    padding: 24px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+
+  .kpi-label {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+
+  .kpi-value {
+    font-size: 2.25rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    line-height: 1.2;
+  }
+
+  .kpi-value.positive { color: var(--accent-secondary); }
+  .kpi-value.negative { color: var(--accent-danger); }
+  .kpi-value.warning { color: var(--accent-warning); }
+
+  .kpi-trend {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .kpi-trend.up { color: var(--accent-secondary); }
+  .kpi-trend.down { color: var(--accent-danger); }
+
+  /* ======================== TABLE ======================== */
+  .table-wrapper {
+    overflow-x: auto;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-light);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+
+  thead {
+    background: var(--bg-card);
+  }
+
+  th {
+    text-align: left;
+    padding: 14px 16px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 2px solid var(--border-medium);
+  }
+
+  td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-light);
+    color: var(--text-primary);
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--bg-card); }
+
+  .cell-label { font-weight: 500; }
+  .cell-value { color: var(--text-secondary); }
+  .cell-value.highlight { font-weight: 700; color: var(--text-primary); }
+  .cell-value.positive { color: var(--accent-secondary); font-weight: 600; }
+  .cell-value.negative { color: var(--accent-danger); font-weight: 600; }
+
+  /* ======================== SUMMARY CARD ======================== */
+  .summary-card {
+    background: var(--accent-primary-light);
+    border: 1px solid var(--accent-primary);
+    border-radius: var(--radius-md);
+    padding: 24px;
+    margin-top: 20px;
+  }
+
+  .summary-card h4 {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--accent-primary);
+    margin-bottom: 12px;
+  }
+
+  .summary-card p { color: var(--text-secondary); line-height: 1.7; }
+
+  /* ======================== FOOTER ======================== */
+  .report-footer {
+    background: var(--bg-card);
+    border-top: 1px solid var(--border-light);
+    padding: 24px 40px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .footer-left { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  .footer-right { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+
+  .completeness-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .completeness-badge.complete { background: var(--accent-secondary-light); color: var(--accent-secondary); }
+  .completeness-badge.partially_complete { background: var(--accent-warning-light); color: var(--accent-warning); }
+  .completeness-badge.provisional { background: var(--accent-primary-light); color: var(--accent-primary); }
+  .completeness-badge.unavailable { background: #f1f5f9; color: var(--text-muted); }
+  .completeness-badge.reconciliation_required { background: var(--accent-danger-light); color: var(--accent-danger); }
+
+  /* ======================== CHART PLACEHOLDER ======================== */
+  .chart-placeholder {
+    background: var(--bg-card);
+    border: 2px dashed var(--border-medium);
+    border-radius: var(--radius-md);
+    padding: 60px 20px;
+    text-align: center;
+    color: var(--text-muted);
+    margin: 16px 0;
+  }
+
+  .chart-placeholder svg { width: 64px; height: 64px; margin-bottom: 12px; opacity: 0.5; }
+
+  /* ======================== PRINT STYLES ======================== */
+  @media print {
+    body { padding: 0; background: white; }
+    .report-toolbar { display: none; }
+    .report-container { box-shadow: none; border-radius: 0; }
+    .report-header { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .kpi-card { break-inside: avoid; }
+    .section { break-inside: avoid; }
+    .chart-placeholder { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="report-toolbar"><button type="button" id="printReport">Print / Save as PDF</button></div>
+<div class="report-container" id="report">
+  <!-- ======================== HEADER ======================== -->
+  <header class="report-header">
+    <div class="header-content">
+      <div class="report-meta">
+        <span class="meta-badge" id="generationMethod"><span>Method:</span> <span id="genMethodValue">Manual</span></span>
+        <span class="meta-badge" id="reportCategory"><span>Category:</span> <span id="categoryValue">Executive</span></span>
+        <span class="meta-badge" id="reportVersion"><span>Version:</span> <span id="versionValue">1</span></span>
+      </div>
+      <h1 class="report-title" id="reportTitle">Farm Executive Report</h1>
+      <p class="report-subtitle" id="reportPeriod">January 1, 2026 – January 31, 2026</p>
+    </div>
+  </header>
+
+  <!-- ======================== BODY ======================== -->
+  <main class="report-body">
+    <!-- KPI OVERVIEW SECTION -->
+    <section class="section" id="overviewSection" style="display:none;">
+      <h2 class="section-title">Overview</h2>
+      <div class="kpi-grid" id="overviewKpis"></div>
+    </section>
+
+    <!-- FINANCIALS SECTION -->
+    <section class="section" id="financialsSection" style="display:none;">
+      <h2 class="section-title">Financial Performance</h2>
+      <div class="kpi-grid" id="financialsKpis"></div>
+      <div class="summary-card" id="financialsSummary" style="display:none;"></div>
+    </section>
+
+    <!-- BATCH PERFORMANCE SECTION -->
+    <section class="section" id="batchesSection" style="display:none;">
+      <h2 class="section-title">Batch Performance</h2>
+      <div class="kpi-grid" id="batchesKpis"></div>
+    </section>
+
+    <!-- DAILY OPERATIONS / HEALTH SECTION -->
+    <section class="section" id="healthSection" style="display:none;">
+      <h2 class="section-title">Health & Mortality</h2>
+      <div class="kpi-grid" id="healthKpis"></div>
+    </section>
+
+    <!-- FEED & INVENTORY SECTION -->
+    <section class="section" id="inventorySection" style="display:none;">
+      <h2 class="section-title">Feed & Inventory</h2>
+      <div class="table-wrapper">
+        <table id="inventoryTable">
+          <thead><tr><th>Feed type</th><th>Date</th><th>Quantity</th><th>Cost</th><th>Supplier</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- EMPLOYEE ACTIVITY SECTION -->
+    <section class="section" id="employeeSection" style="display:none;">
+      <h2 class="section-title">Employee Activity</h2>
+      <div class="table-wrapper">
+        <table id="employeeTable">
+          <thead><tr><th>Employee</th><th>Attendance Records</th><th>Hours Worked</th><th>Payroll</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- GROWTH FLOCK PERFORMANCE SECTION -->
+    <section class="section" id="growthSection" style="display:none;">
+      <h2 class="section-title">Growth & Flock Performance</h2>
+      <div class="kpi-grid" id="growthKpis"></div>
+    </section>
+
+    <section class="section" id="detailsSection" style="display:none;">
+      <h2 class="section-title">Report Details</h2>
+      <div id="detailsContainer"></div>
+    </section>
+
+    <!-- DATA COMPLETENESS NOTICE -->
+    <section class="section">
+      <div class="summary-card" style="background: var(--bg-card); border-color: var(--border-light);">
+        <h4>Data Completeness</h4>
+        <p id="completenessNote">This report is based on available data for the selected period. Some metrics may be provisional if data collection is still in progress.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================== FOOTER ======================== -->
+  <footer class="report-footer">
+    <div class="footer-left">
+      <span id="generatedInfo">Generated on <strong id="genDate"></strong> by <strong id="genBy"></strong></span>
+      <span class="completeness-badge" id="completenessBadge">Complete</span>
+    </div>
+    <div class="footer-right">
+      <span>FlockLedger</span>
+      <span>Confidential</span>
+      <span id="reportId"></span>
+    </div>
+  </footer>
+</div>
+
+<script nonce="__CSP_NONCE__">window.FLOCKLEDGER_REPORT_DATA = null;</script>
+<script nonce="__CSP_NONCE__">
+(function() {
+  'use strict';
+
+  // ======================== DATA MODEL ========================
+  // This template expects a data object matching the structure returned by
+  // the Supabase get_farm_executive_report and other report RPCs.
+  // The data object should have the following structure:
+  /*
+  {
+    "farm_id": "uuid",
+    "reporting_period_start": "2026-01-01",
+    "reporting_period_end": "2026-01-31",
+    "title": "Farm Executive Report",
+    "category": "executive",
+    "overview": {
+      "active_batches": 3,
+      "new_batches": 1,
+      "closed_batches": 0,
+      "birds_placed": 15000,
+      "live_population": 14250,
+      "birds_sold": 750,
+      "mortality": 320,
+      "culls": 150,
+      "survival_rate_percent": 96.87
+    },
+    "financials": {
+      "recognized_revenue": 1250000,
+      "cash_collected": 980000,
+      "outstanding_receivables": 270000,
+      "total_costs": 850000,
+      "net_profit": 400000
+    },
+    "data_completeness": "complete",
+    "generated_at": "2026-12-07T10:30:00Z",
+    "generated_by": "user-uuid",
+    "generation_method": "manual",
+    "report_version": 1,
+    "file_url": null
+  }
+  */
+
+  // ======================== HELPER FUNCTIONS ========================
+  function formatNumber(num, decimals = 0) {
+    if (num === null || num === undefined || isNaN(num)) return '—';
+    return num.toLocaleString(undefined, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function formatCurrency(num, decimals = 0) {
+    if (num === null || num === undefined || isNaN(num)) return '—';
+    return 'KES ' + num.toLocaleString(undefined, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function formatDate(dateStr) {
+    if (!dateStr) return '—';
+    const d = new Date(dateStr);
+    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  }
+
+  function formatDateTime(dateStr) {
+    if (!dateStr) return '—';
+    const d = new Date(dateStr);
+    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function appendCell(row, value, className = 'cell-value') {
+    const cell = document.createElement('td');
+    cell.className = className;
+    cell.textContent = value === null || value === undefined || value === '' ? '—' : String(value);
+    row.appendChild(cell);
+  }
+
+  function reportRowsTable(rows) {
+    const safeRows = rows.slice(0, 100);
+    const columns = [...new Set(safeRows.flatMap(row => Object.keys(row).filter(key =>
+      !/(?:^id$|_id$)/i.test(key) && (row[key] === null || typeof row[key] !== 'object')
+    )))];
+    if (!columns.length) return null;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'table-wrapper';
+    const table = document.createElement('table');
+    const thead = document.createElement('thead');
+    const headerRow = document.createElement('tr');
+    columns.forEach(key => {
+      const header = document.createElement('th');
+      header.textContent = key.replace(/_/g, ' ');
+      headerRow.appendChild(header);
+    });
+    thead.appendChild(headerRow);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    safeRows.forEach(source => {
+      const row = document.createElement('tr');
+      columns.forEach(key => {
+        const value = source[key];
+        const formatted = /(?:_kes|revenue|amount|cost)/i.test(key) && typeof value === 'number'
+          ? formatCurrency(value)
+          : typeof value === 'number' ? formatNumber(value, 2) : value;
+        appendCell(row, formatted);
+      });
+      tbody.appendChild(row);
+    });
+    table.appendChild(tbody);
+    wrapper.appendChild(table);
+    return wrapper;
+  }
+
+  function renderDetails(data) {
+    const section = document.getElementById('detailsSection');
+    const container = document.getElementById('detailsContainer');
+    const groups = data.sections;
+    if (!groups || typeof groups !== 'object') { section.style.display = 'none'; return; }
+    const labels = {
+      executive: 'Executive Summary', batch_performance: 'Batch Performance',
+      daily_operations: 'Daily Operations', growth_flock_performance: 'Growth & Flock Performance',
+      feed_inventory: 'Feed Inventory', poultry_health: 'Poultry Health',
+      financial_performance: 'Financial Performance', employee_activity: 'Employee Activity',
+    };
+    container.replaceChildren();
+    Object.entries(groups).forEach(([key, value]) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+      const group = document.createElement('section');
+      group.className = 'report-detail-group';
+      const heading = document.createElement('h3');
+      heading.textContent = labels[key] || key.replace(/_/g, ' ');
+      group.appendChild(heading);
+      const summary = document.createElement('div');
+      summary.className = 'kpi-grid';
+      Object.entries(value).forEach(([field, fieldValue]) => {
+        if (['farm_id', 'reporting_period_start', 'reporting_period_end', 'generated_at', 'data_completeness'].includes(field)) return;
+        if (Array.isArray(fieldValue)) {
+          const table = reportRowsTable(fieldValue.filter(row => row && typeof row === 'object' && !Array.isArray(row)));
+          if (table) {
+            const tableSection = document.createElement('div');
+            tableSection.className = 'report-detail-table';
+            const tableHeading = document.createElement('h4');
+            tableHeading.textContent = field.replace(/_/g, ' ');
+            tableSection.append(tableHeading, table);
+            group.appendChild(tableSection);
+          }
+        } else if (fieldValue === null || typeof fieldValue !== 'object') {
+          const formatted = typeof fieldValue === 'number' && /(?:_kes|revenue|amount|cost)/i.test(field)
+            ? formatCurrency(fieldValue)
+            : typeof fieldValue === 'number' ? formatNumber(fieldValue, 2) : String(fieldValue ?? '—');
+          summary.appendChild(createKPI(field.replace(/_/g, ' '), formatted));
+        }
+      });
+      if (summary.childElementCount) group.appendChild(summary);
+      container.appendChild(group);
+    });
+    section.style.display = container.childElementCount ? 'block' : 'none';
+  }
+
+  function createKPI(label, value, options = {}) {
+    const { trend, trendLabel, className } = options;
+    const card = document.createElement('div');
+    card.className = 'kpi-card';
+    const labelNode = document.createElement('div');
+    labelNode.className = 'kpi-label';
+    labelNode.textContent = String(label);
+    const valueNode = document.createElement('div');
+    valueNode.className = `kpi-value ${className || ''}`;
+    valueNode.textContent = String(value);
+    card.append(labelNode, valueNode);
+    if (trend) {
+      const trendNode = document.createElement('div');
+      trendNode.className = `kpi-trend ${trend}`;
+      trendNode.textContent = `${trend === 'up' ? '▲' : '▼'} ${String(trendLabel || '')}`;
+      card.appendChild(trendNode);
+    }
+    return card;
+  }
+
+  // ======================== RENDER FUNCTIONS ========================
+  function renderHeader(data) {
+    document.getElementById('reportTitle').textContent = data.title || 'Farm Report';
+    document.getElementById('reportPeriod').textContent =
+      formatDate(data.reporting_period_start) + ' – ' + formatDate(data.reporting_period_end);
+    document.getElementById('genMethodValue').textContent = data.generation_method?.charAt(0).toUpperCase() + data.generation_method?.slice(1) || 'Manual';
+    document.getElementById('categoryValue').textContent = (data.category || 'executive').replace(/_/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+    document.getElementById('versionValue').textContent = data.report_version || 1;
+  }
+
+  function renderFooter(data) {
+    document.getElementById('genDate').textContent = formatDateTime(data.generated_at);
+    document.getElementById('genBy').textContent = data.generated_by || 'System';
+    document.getElementById('reportId').textContent = 'ID: ' + (data.id?.slice(0, 8) || '—');
+
+    const completeness = data.data_completeness || 'complete';
+    const badge = document.getElementById('completenessBadge');
+    badge.className = 'completeness-badge ' + completeness;
+    badge.textContent = completeness.replace('_', ' ');
+
+    const notes = {
+      complete: 'All data sources are current and complete for the reporting period.',
+      partially_complete: 'Most data sources are available; some metrics may be estimated.',
+      provisional: 'Data is preliminary and subject to revision as additional records are finalized.',
+      unavailable: 'Insufficient data available for this reporting period.',
+      reconciliation_required: 'Data discrepancies detected; reconciliation is in progress.'
+    };
+    document.getElementById('completenessNote').textContent = notes[completeness] || notes.complete;
+  }
+
+  function renderOverview(data) {
+    const section = document.getElementById('overviewSection');
+    const container = document.getElementById('overviewKpis');
+    const o = data.overview;
+    if (!o) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+    container.innerHTML = '';
+
+    container.appendChild(createKPI('Active Batches', formatNumber(o.active_batches)));
+    container.appendChild(createKPI('New Batches', formatNumber(o.new_batches)));
+    container.appendChild(createKPI('Closed Batches', formatNumber(o.closed_batches)));
+    container.appendChild(createKPI('Birds Placed', formatNumber(o.birds_placed)));
+    container.appendChild(createKPI('Live Population', formatNumber(o.live_population)));
+    container.appendChild(createKPI('Birds Sold', formatNumber(o.birds_sold)));
+    container.appendChild(createKPI('Mortality', formatNumber(o.mortality), { className: 'negative' }));
+    container.appendChild(createKPI('Culls', formatNumber(o.culls), { className: 'negative' }));
+    container.appendChild(createKPI('Survival Rate', (o.survival_rate_percent || 0).toFixed(2) + '%', {
+      className: o.survival_rate_percent >= 95 ? 'positive' : (o.survival_rate_percent >= 90 ? 'warning' : 'negative')
+    }));
+  }
+
+  function renderFinancials(data) {
+    const section = document.getElementById('financialsSection');
+    const container = document.getElementById('financialsKpis');
+    const summary = document.getElementById('financialsSummary');
+    const f = data.financials;
+    if (!f) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+    container.innerHTML = '';
+
+    container.appendChild(createKPI('Recognized Revenue', formatCurrency(f.recognized_revenue)));
+    container.appendChild(createKPI('Cash Collected', formatCurrency(f.cash_collected)));
+    container.appendChild(createKPI('Outstanding Receivables', formatCurrency(f.outstanding_receivables), { className: 'warning' }));
+    container.appendChild(createKPI('Total Costs', formatCurrency(f.total_costs), { className: 'negative' }));
+    container.appendChild(createKPI('Net Profit', formatCurrency(f.net_profit), {
+      className: (f.net_profit || 0) >= 0 ? 'positive' : 'negative'
+    }));
+
+    // Summary card
+    const profit = f.net_profit || 0;
+    const revenue = f.recognized_revenue || 0;
+    const margin = revenue > 0 ? ((profit / revenue) * 100).toFixed(1) : '0.0';
+    summary.style.display = 'block';
+    const heading = document.createElement('h4');
+    heading.textContent = 'Financial Summary';
+    const paragraph = document.createElement('p');
+    paragraph.textContent = `The farm generated ${formatCurrency(revenue)} in recognized revenue with ${formatCurrency(profit)} net profit (${margin}% margin). Cash collection rate is ${revenue > 0 ? ((f.cash_collected / revenue) * 100).toFixed(1) : 0}%.`;
+    summary.replaceChildren(heading, paragraph);
+  }
+
+  function renderBatches(data) {
+    const section = document.getElementById('batchesSection');
+    const container = document.getElementById('batchesKpis');
+    const b = data.batches;
+    if (!b) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+    container.innerHTML = '';
+
+    Object.entries(b).forEach(([key, value]) => {
+      const label = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+      container.appendChild(createKPI(label, formatNumber(value)));
+    });
+  }
+
+  function renderHealth(data) {
+    const section = document.getElementById('healthSection');
+    const container = document.getElementById('healthKpis');
+    const h = data.health;
+    if (!h) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+    container.innerHTML = '';
+
+    Object.entries(h).forEach(([key, value]) => {
+      const label = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+      const isNegative = ['mortality', 'culls', 'deaths', 'diseases'].some(k => key.toLowerCase().includes(k));
+      container.appendChild(createKPI(label, formatNumber(value), { className: isNegative ? 'negative' : '' }));
+    });
+  }
+
+  function renderInventory(data) {
+    const section = document.getElementById('inventorySection');
+    const tbody = document.querySelector('#inventoryTable tbody');
+    const inv = data.inventory?.deliveries || data.inventory;
+    if (!inv || !Array.isArray(inv) || inv.length === 0) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+    tbody.innerHTML = '';
+    inv.forEach(item => {
+      const tr = document.createElement('tr');
+      appendCell(tr, item.feed_type || item.name || item.item || '—', 'cell-label');
+      appendCell(tr, formatDate(item.delivery_date || item.date));
+      appendCell(tr, `${formatNumber(item.quantity_kg ?? item.received ?? 0)} kg`);
+      appendCell(tr, formatCurrency(item.total_cost_kes ?? item.cost ?? 0));
+      appendCell(tr, item.supplier);
+      appendCell(tr, item.status);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderEmployees(data) {
+    const section = document.getElementById('employeeSection');
+    const tbody = document.querySelector('#employeeTable tbody');
+    const emps = data.employees;
+    if (!emps || !Array.isArray(emps) || emps.length === 0) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+    tbody.innerHTML = '';
+    emps.forEach(emp => {
+      const tr = document.createElement('tr');
+      appendCell(tr, emp.worker_name || emp.name || '—', 'cell-label');
+      appendCell(tr, formatNumber(emp.attendance_records ?? emp.tasks_completed ?? 0));
+      appendCell(tr, formatNumber(emp.total_hours_worked ?? emp.hours_logged ?? 0, 1));
+      appendCell(tr, formatCurrency(emp.payroll_amount_kes ?? 0));
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderGrowth(data) {
+    const section = document.getElementById('growthSection');
+    const container = document.getElementById('growthKpis');
+    const g = data.growth;
+    if (!g) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+    container.innerHTML = '';
+
+    Object.entries(g).forEach(([key, value]) => {
+      const label = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+      const isPercent = key.includes('rate') || key.includes('percent') || key.includes('pct');
+      container.appendChild(createKPI(label, isPercent ? value.toFixed(2) + '%' : formatNumber(value)));
+    });
+  }
+
+  function renderCharts(data) {
+    // Placeholder for Chart.js or similar integration
+    // The data object may contain chartData arrays for time-series visualization
+    if (data.charts && Array.isArray(data.charts)) {
+      data.charts.forEach((chart, idx) => {
+        const placeholder = document.querySelector('.chart-placeholder');
+        if (placeholder) {
+          // Replace placeholder with actual chart canvas
+          const canvas = document.createElement('canvas');
+          canvas.id = 'chart-' + idx;
+          canvas.width = 800;
+          canvas.height = 400;
+          placeholder.parentNode.replaceChild(canvas, placeholder);
+          // Initialize Chart.js here if available
+          // new Chart(canvas, chart.config);
+        }
+      });
+    }
+  }
+
+  // ======================== MAIN RENDER ========================
+  window.renderReport = function(data) {
+    if (!data) {
+      console.error('No report data provided');
+      return;
+    }
+    renderHeader(data);
+    renderFooter(data);
+    renderOverview(data);
+    renderFinancials(data);
+    renderBatches(data);
+    renderHealth(data);
+    renderInventory(data);
+    renderEmployees(data);
+    renderGrowth(data);
+    renderDetails(data);
+    renderCharts(data);
+  };
+
+  // Demo data for template preview
+  const demoData = {
+    id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+    farm_id: '20000000-0000-4000-8000-000000000001',
+    title: 'Farm Executive Report',
+    category: 'executive',
+    reporting_period_start: '2026-01-01',
+    reporting_period_end: '2026-01-31',
+    overview: {
+      active_batches: 3,
+      new_batches: 1,
+      closed_batches: 0,
+      birds_placed: 15000,
+      live_population: 14250,
+      birds_sold: 750,
+      mortality: 320,
+      culls: 150,
+      survival_rate_percent: 96.87
+    },
+    financials: {
+      recognized_revenue: 1250000,
+      cash_collected: 980000,
+      outstanding_receivables: 270000,
+      total_costs: 850000,
+      net_profit: 400000
+    },
+    batches: {
+      total_batches: 5,
+      broiler_batches: 3,
+      layer_batches: 2,
+      avg_fcr: 1.52,
+      avg_daily_gain: 58
+    },
+    health: {
+      total_mortality: 320,
+      disease_cases: 12,
+      vaccination_compliance: 98.5,
+      biosecurity_score: 94
+    },
+    inventory: [
+      { name: 'Starter Feed (kg)', opening: 5000, received: 3000, consumed: 4200, closing: 3800 },
+      { name: 'Grower Feed (kg)', opening: 8000, received: 5000, consumed: 6100, closing: 6900 },
+      { name: 'Finisher Feed (kg)', opening: 6000, received: 4000, consumed: 3800, closing: 6200 },
+      { name: 'Vaccines (doses)', opening: 2000, received: 1500, consumed: 1200, closing: 2300 }
+    ],
+    employees: [
+      { name: 'John Mwangi', role: 'Farm Manager', tasks_completed: 45, hours_logged: 168.5, status: 'Active' },
+      { name: 'Grace Wanjiku', role: 'Attendant', tasks_completed: 120, hours_logged: 176.0, status: 'Active' },
+      { name: 'Peter Omondi', role: 'Veterinarian', tasks_completed: 28, hours_logged: 84.0, status: 'Active' }
+    ],
+    growth: {
+      avg_weight_g: 1850,
+      uniformity_percent: 87.3,
+      feed_conversion_ratio: 1.52,
+      mortality_rate_percent: 2.13
+    },
+    data_completeness: 'complete',
+    generated_at: '2026-12-07T10:30:00Z',
+    generated_by: '10000000-0000-4000-8000-000000000001',
+    generation_method: 'manual',
+    report_version: 1
+  };
+
+  // Auto-render demo on load
+  document.addEventListener('DOMContentLoaded', () => {
+    window.renderReport(window.FLOCKLEDGER_REPORT_DATA || demoData);
+    document.getElementById('printReport').addEventListener('click', () => window.print());
+  });
+
+  // Expose for external use
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { renderReport: window.renderReport };
+  }
+})();
+</script>
+</body>
+</html>

@@ -8,7 +8,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const farmIdParamSchema = z.object({ farmId: z.string().uuid() });
 const reportParamsSchema = z.object({
-  category: z.enum(['executive', 'batch_performance', 'daily_operations', 'growth_flock_performance', 'feed_inventory', 'poultry_health', 'financial_performance', 'employee_activity']).optional(),
+  category: z.enum(['executive', 'batch_performance', 'daily_operations', 'growth_flock_performance', 'feed_inventory', 'poultry_health', 'financial_performance', 'employee_activity', 'general']).optional(),
   periodStart: z.string().optional(),
   periodEnd: z.string().optional(),
 });
@@ -24,7 +24,7 @@ const createExecutiveReportSchema = z.object({
 // Manual report generation schema
 const generateReportSchema = z.object({
   farmId: z.string().uuid(),
-  category: z.enum(['executive', 'batch_performance', 'daily_operations', 'growth_flock_performance', 'feed_inventory', 'poultry_health', 'financial_performance', 'employee_activity']),
+  category: z.enum(['executive', 'batch_performance', 'daily_operations', 'growth_flock_performance', 'feed_inventory', 'poultry_health', 'financial_performance', 'employee_activity', 'general']),
   periodStart: z.string().datetime(),
   periodEnd: z.string().datetime(),
   title: z.string().trim().max(256).optional(),
@@ -289,6 +289,108 @@ async function generateManualReport(
   const periodEndStr = periodEnd.toISOString().split('T')[0];
 
   const farmId = data.farmId as string;
+
+  if (data.category === "general") {
+    const rpcByCategory = [
+      ["executive", "get_farm_executive_report"],
+      ["batch_performance", "get_batch_performance_report"],
+      ["daily_operations", "get_daily_operations_report"],
+      ["growth_flock_performance", "get_growth_flock_performance_report"],
+      ["feed_inventory", "get_feed_inventory_report"],
+      ["poultry_health", "get_poultry_health_report"],
+      ["financial_performance", "get_financial_performance_report"],
+      ["employee_activity", "get_employee_activity_report"],
+    ] as const;
+    const sourceReports: Record<string, Record<string, unknown>> = {};
+    for (const [category, rpcName] of rpcByCategory) {
+      const { data: rpcData, error: rpcError } = await supabase.rpc(rpcName, {
+        p_farm_id: farmId,
+        p_period_start: periodStartStr,
+        p_period_end: periodEndStr,
+      });
+      if (rpcError || !rpcData) {
+        console.error(`Error generating ${category} section for general report:`, rpcError);
+        if (rpcError?.code === "42501") return apiError("Access denied.", 403);
+        return apiError("Could not generate all sections of the general report.", 500);
+      }
+      sourceReports[category] = rpcData as Record<string, unknown>;
+    }
+
+    const executive = sourceReports.executive;
+    const financial = sourceReports.financial_performance;
+    const batches = sourceReports.batch_performance;
+    const health = sourceReports.poultry_health;
+    const feed = sourceReports.feed_inventory;
+    const growth = sourceReports.growth_flock_performance;
+    const employee = sourceReports.employee_activity;
+    const executiveFinancials = (executive.financials ?? {}) as Record<string, unknown>;
+    const healthSummary = Object.fromEntries(Object.entries(health).filter(([key, value]) =>
+      !["farm_id", "reporting_period_start", "reporting_period_end", "generated_at", "data_completeness", "incidents"].includes(key) && typeof value !== "object" && typeof value !== "undefined",
+    ));
+    const reportCompleteness = Object.values(sourceReports).some((section) => section.data_completeness === "unavailable" || section.data_completeness === "reconciliation_required")
+      ? "unavailable"
+      : Object.values(sourceReports).some((section) => section.data_completeness !== "complete") ? "partially_complete" : "complete";
+    const reportData = {
+      farm_id: farmId,
+      reporting_period_start: periodStartStr,
+      reporting_period_end: periodEndStr,
+      title: data.title || `General Farm Report - ${periodStartStr} to ${periodEndStr}`,
+      category: "general",
+      overview: executive.overview,
+      financials: {
+        recognized_revenue: financial.total_revenue_kes ?? executiveFinancials.recognized_revenue,
+        cash_collected: financial.total_cash_collected_kes ?? executiveFinancials.cash_collected,
+        outstanding_receivables: financial.total_outstanding_kes ?? executiveFinancials.outstanding_receivables,
+        total_costs: executiveFinancials.total_costs,
+        net_profit: executiveFinancials.net_profit,
+      },
+      batches: {
+        batch_count: batches.batch_count,
+        birds_present_estimate: growth.birds_present_estimate,
+        alive_on_hand: growth.alive_on_hand,
+        feed_conversion_ratio_estimate: growth.feed_conversion_ratio_estimate,
+        days_to_market_estimate: growth.days_to_market_estimate,
+      },
+      health: healthSummary,
+      inventory: {
+        total_feed_kg: feed.total_feed_kg,
+        total_feed_cost_kes: feed.total_feed_cost_kes,
+        feed_types_delivered: feed.feed_types_delivered,
+        birds_present: feed.birds_present,
+        deliveries: feed.feed_deliveries,
+      },
+      employees: employee.workers,
+      growth: {
+        birds_present_estimate: growth.birds_present_estimate,
+        alive_on_hand: growth.alive_on_hand,
+        feed_conversion_ratio_estimate: growth.feed_conversion_ratio_estimate,
+        days_to_market_estimate: growth.days_to_market_estimate,
+      },
+      sections: sourceReports,
+      data_completeness: reportCompleteness,
+      generated_at: new Date().toISOString(),
+      generated_by: user.id,
+      generation_method: "manual",
+      report_version: 1,
+    };
+
+    const { data: report, error: createError } = await supabase.from("farm_reports").insert({
+      farm_id: farmId,
+      category: "general",
+      reporting_period_start: periodStartStr,
+      reporting_period_end: periodEndStr,
+      title: reportData.title,
+      data: reportData,
+      data_completeness: reportCompleteness,
+      generation_method: "manual",
+      generated_by: user.id,
+    }).select().single();
+    if (createError || !report) {
+      console.error("Error creating general farm report:", createError);
+      return apiError("Could not save report.", 500);
+    }
+    return NextResponse.json({ data: report, message: "General farm report generated successfully" }, { status: 201 });
+  }
 
   if (data.category === 'batch_performance') {
     // Generate batch performance report via RPC
