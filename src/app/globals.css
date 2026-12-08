@@ -202,6 +202,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .farm-dropdown-add:hover, .farm-dropdown-add:focus-visible { border-color: #dce9d9; outline: none; background: #f2f7f0; }
 .farm-dropdown-add-icon { display: grid; width: 25px; height: 25px; place-items: center; color: #3e754b; border-radius: 7px; background: #e8f2e6; font-size: 16px; }
 .add-farm-picker { color: #526357; font-size: 11px; font-weight: 650; text-align: left; }
+.attendant-batch-select { min-width: 0; appearance: auto; padding: 8px; font-size: 11px; }
+.attendant-batch-select:disabled { color: #89938b; cursor: not-allowed; }
+.attendant-batch-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; margin-bottom: 18px; padding: 11px 14px; border: 1px solid #e4ece1; border-radius: 9px; background: #f6f9f4; color: #526357; font-size: 11px; }
+.attendant-batch-context-label { color: #829084; font-size: 9px; font-weight: 750; letter-spacing: .8px; }
+.attendant-batch-context strong { color: #315f3d; font-size: 12px; }
+.topbar-attendant-batch-control > span { display: block; margin: 0 0 4px 2px; color: #829084; font-size: 8px; font-weight: 750; letter-spacing: .8px; }
 .farm-role { display: block; padding: 8px 0 0 49px; color: #9aa39c; font-size: 10px; text-transform: capitalize; }
 .mobile-farm-tools { display: none; }
 .side-nav {
@@ -1993,6 +1999,10 @@ table,
   .breadcrumb { grid-area: crumb; min-width: 0; overflow: hidden; white-space: nowrap; }
   .breadcrumb strong { overflow: hidden; text-overflow: ellipsis; }
   .topbar-farm-picker { grid-area: farm; display: block; width: 100%; min-width: 0; }
+  .topbar-picker-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .topbar-picker-controls > * { min-width: 0; }
+  .topbar-picker-controls .farm-picker-control,
+  .topbar-picker-controls .attendant-batch-select { width: 100%; }
   .topbar-add { grid-area: action; justify-self: end; white-space: nowrap; }
   .mobile-account-menu { grid-area: menu; display: block; justify-self: end; }
   .date-chip { display: none; }
@@ -2019,6 +2029,10 @@ table,
   .breadcrumb { grid-area: crumb; min-width: 0; overflow: hidden; white-space: nowrap; }
   .breadcrumb strong { overflow: hidden; text-overflow: ellipsis; }
   .topbar-farm-picker { grid-area: farm; display: block; width: 100%; min-width: 0; }
+  .topbar-picker-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .topbar-picker-controls > * { min-width: 0; }
+  .topbar-picker-controls .farm-picker-control,
+  .topbar-picker-controls .attendant-batch-select { width: 100%; }
   .topbar-add { grid-area: action; justify-self: end; white-space: nowrap; }
   .mobile-account-menu { grid-area: menu; display: block; justify-self: end; }
   .farm-dropdown {

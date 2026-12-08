@@ -26,6 +26,7 @@ import { localDateInTimeZone } from "@/lib/daily-monitoring/time";
 import { getWorkspaceRedirectHref } from "@/lib/workspace-navigation";
 import { useNotifications, type FarmNotification } from "@/lib/notifications/use-notifications";
 import { NotificationsPage } from "@/components/notifications-page";
+import { AttendantBatchPicker } from "@/components/attendant-batch-picker";
 import { DailyMonitoringPanel } from "@/components/daily-monitoring-panel";
 import type { PageMetadata } from "@/lib/api/pagination";
 import type {
@@ -33,6 +34,7 @@ import type {
   DashboardPayload,
   FarmBatch,
 } from "@/lib/farm/types";
+import { getAttendantBatchSelection, getDailyBatchDefault } from "@/lib/farm/attendant-batches";
 
 const BatchesPage = dynamic(
   () => import("@/components/farm-list-pages").then((module) => module.BatchesPage),
@@ -130,6 +132,7 @@ const DELEGABLE_MANAGER_PERMISSIONS = [
 type Tab = AppTab;
 const TAB_CHANGE_EVENT = "flockledger-tab-change";
 const ACTIVE_FARM_STORAGE_KEY = "flockledger:active-farm-id";
+const ACTIVE_BATCH_STORAGE_KEY_PREFIX = "flockledger:attendant-batch:";
 
 function subscribeToTabChanges(onChange: () => void) {
   window.addEventListener("popstate", onChange);
@@ -308,6 +311,7 @@ export default function FlockLedgerApp({
   const [farmListLoaded, setFarmListLoaded] = useState(false);
   const [farmApplications, setFarmApplications] = useState<FarmApplication[]>([]);
   const [farmBatches, setFarmBatches] = useState<FarmBatch[]>([]);
+  const [attendantBatchId, setAttendantBatchId] = useState("");
   const [focusedBatchId, setFocusedBatchId] = useState("");
   const [farmId, setFarmId] = useState("");
   const [farmError, setFarmError] = useState("");
@@ -563,6 +567,18 @@ export default function FlockLedgerApp({
   ]), [batches, farmBatches]);
 
   const workspaceRole = activeFarm?.role ?? "member";
+  const selectedAttendantBatch = workspaceRole === "attendant"
+    ? farmBatches.find((batch) => batch.id === attendantBatchId) ?? null
+    : null;
+
+  function selectAttendantBatch(batchId: string) {
+    if (workspaceRole !== "attendant" || !farmBatches.some((batch) => batch.id === batchId)) return;
+    setAttendantBatchId(batchId);
+    setFocusedBatchId(batchId);
+    setDailyBatchId(batchId);
+    window.localStorage.setItem(`${ACTIVE_BATCH_STORAGE_KEY_PREFIX}${farmId}`, batchId);
+  }
+
   const workspaceNavItems: WorkspaceNavItem[] = [
     {
       id: "overview",
@@ -665,7 +681,11 @@ export default function FlockLedgerApp({
       return;
     }
     if (nextDialog === "daily") {
-      setDailyBatchId(dailyDefaults?.batchId ?? "");
+      setDailyBatchId(dailyDefaults?.batchId ?? getDailyBatchDefault(
+        workspaceRole,
+        attendantBatchId,
+        runningBatches.map((batch) => batch.id),
+      ));
       setDailyRecordDate(dailyDefaults?.recordDate ?? localDateInTimeZone(new Date(), activeFarm?.timezone ?? "Africa/Nairobi"));
     }
     if (nextDialog === "batch") {
@@ -813,6 +833,21 @@ export default function FlockLedgerApp({
         ? batchesResult.reason.message
         : "Could not load farm batches.");
     }
+    if (farms.find((farm) => farm.id === selectedFarmId)?.role === "attendant") {
+      const assignedBatches = batchesResult.status === "fulfilled" ? batchesResult.value : [];
+      const storageKey = `${ACTIVE_BATCH_STORAGE_KEY_PREFIX}${selectedFarmId}`;
+      const selectedBatchId = getAttendantBatchSelection(
+        assignedBatches,
+        window.localStorage.getItem(storageKey),
+      );
+      setAttendantBatchId(selectedBatchId);
+      setFocusedBatchId(selectedBatchId);
+      setDailyBatchId(selectedBatchId);
+      if (batchesResult.status === "fulfilled") {
+        if (selectedBatchId) window.localStorage.setItem(storageKey, selectedBatchId);
+        else window.localStorage.removeItem(storageKey);
+      }
+    }
     if (dailyResult.status === "fulfilled") {
       setDailyRefreshVersion((version) => version + 1);
     } else {
@@ -822,7 +857,7 @@ export default function FlockLedgerApp({
     }
     setPageError(errors[0] ?? "");
     setLoadingDashboard(false);
-  }, []);
+  }, [farms]);
 
   useEffect(() => {
     let active = true;
@@ -1347,8 +1382,15 @@ export default function FlockLedgerApp({
           <span>FlockLedger</span>
         </Link>
         <div className="farm-picker-wrap">
-          <span className="nav-caption">YOUR FARM</span>
-          {farms.length > 0 ? (
+          <span className="nav-caption">{workspaceRole === "attendant" ? "YOUR BATCHES" : "YOUR FARM"}</span>
+          {workspaceRole === "attendant" ? (
+            <AttendantBatchPicker
+              batches={farmBatches}
+              selectedBatchId={attendantBatchId}
+              loading={loadingDashboard}
+              onSelect={selectAttendantBatch}
+            />
+          ) : farms.length > 0 ? (
             <FarmPicker farms={farms} selectedFarmId={farmId} canAddFarm={canRegisterFarm} onSelect={handleFarmSelection} onAddFarm={() => openDialog("farm")} />
           ) : (
             canRegisterFarm && <button className="farm-picker add-farm-picker" type="button" onClick={() => openDialog("farm")}>
@@ -1426,7 +1468,24 @@ export default function FlockLedgerApp({
               {notifications.unreadCount > 0 && <span>{notifications.unreadCount > 99 ? "99+" : notifications.unreadCount}</span>}
             </button>
             <div className="topbar-farm-picker">
-              {farms.length > 0 ? (
+              {workspaceRole === "attendant" ? <div className="topbar-picker-controls">
+                {farms.length > 0 ? (
+                  <FarmPicker farms={farms} selectedFarmId={farmId} canAddFarm={canRegisterFarm} onSelect={handleFarmSelection} onAddFarm={() => openDialog("farm")} />
+                ) : (
+                  canRegisterFarm && <button className="farm-picker add-farm-picker" type="button" onClick={() => openDialog("farm")}>
+                    <span>Register new farm</span>
+                  </button>
+                )}
+                <div className="topbar-attendant-batch-control">
+                  <span>YOUR BATCHES</span>
+                  <AttendantBatchPicker
+                    batches={farmBatches}
+                    selectedBatchId={attendantBatchId}
+                    loading={loadingDashboard}
+                    onSelect={selectAttendantBatch}
+                  />
+                </div>
+              </div> : farms.length > 0 ? (
                 <FarmPicker farms={farms} selectedFarmId={farmId} canAddFarm={canRegisterFarm} onSelect={handleFarmSelection} onAddFarm={() => openDialog("farm")} />
               ) : (
                 canRegisterFarm && <button className="farm-picker add-farm-picker" type="button" onClick={() => openDialog("farm")}>
@@ -1461,6 +1520,13 @@ export default function FlockLedgerApp({
         <div className="page-content">
           {pageError && <div className="notice error-notice page-notice" role="alert">{pageError}<button type="button" aria-label="Dismiss error" onClick={() => setPageError("")}>×</button></div>}
           {feedback && <div className="notice success-notice page-notice" role="status">{feedback}<button type="button" aria-label="Dismiss message" onClick={() => setFeedback("")}>×</button></div>}
+          {workspaceRole === "attendant" && <div className="attendant-batch-context" role="status">
+            <span className="attendant-batch-context-label">CURRENT BATCH</span>
+            {selectedAttendantBatch ? <>
+              <strong>{selectedAttendantBatch.batch_code}</strong>
+              <span>{selectedAttendantBatch.batch_type}{selectedAttendantBatch.house ? ` · ${selectedAttendantBatch.house}` : ""} · {selectedAttendantBatch.status === "running" ? "Active" : "Closed"}</span>
+            </> : <strong>{loadingDashboard ? "Loading assigned batches…" : "No assigned batches"}</strong>}
+          </div>}
           {!farmListLoaded ? (
             <section className="welcome-card" aria-live="polite">
               <p className="eyebrow">FARM ACCESS</p>
@@ -1529,7 +1595,7 @@ export default function FlockLedgerApp({
               : <section className="welcome-card"><h1>Batch assignments are restricted</h1><p>Only a farm owner can assign batches to attendants.</p></section>
           ) : tab === "batches" ? (
             canViewBatches
-              ? <BatchesPage key={farmId} farmId={farmId} initialDashboard={dashboard} loading={loadingDashboard} canCreate={canCreateBatches} canEdit={farmIsActive && hasPermission("batches.update")} canClose={canCloseBatches} canViewFinance={canViewFinance} onViewRecords={canViewDailyRecords ? (batchId) => { setFocusedBatchId(batchId); setDailyBatchId(batchId); navigateToTab("daily"); } : undefined} onAssignStaff={isFarmOwner ? (batchId) => { setFocusedBatchId(batchId); navigateToTab("assignments"); } : undefined} onAdd={() => openDialog("batch")} />
+              ? <BatchesPage key={farmId} farmId={farmId} initialDashboard={dashboard} loading={loadingDashboard} canCreate={canCreateBatches} canEdit={farmIsActive && hasPermission("batches.update")} canClose={canCloseBatches} canViewFinance={canViewFinance} onViewRecords={canViewDailyRecords ? (batchId) => { if (workspaceRole === "attendant") selectAttendantBatch(batchId); else { setFocusedBatchId(batchId); setDailyBatchId(batchId); } navigateToTab("daily"); } : undefined} onAssignStaff={isFarmOwner ? (batchId) => { setFocusedBatchId(batchId); navigateToTab("assignments"); } : undefined} onAdd={() => openDialog("batch")} />
               : <section className="welcome-card"><h1>Batch access is restricted</h1><p>Your farm role does not include access to batch records.</p></section>
           ) : tab === "daily" ? (
             canViewDailyRecords
@@ -1541,7 +1607,8 @@ export default function FlockLedgerApp({
                   canManageSettings={activeFarm?.role === "owner" || activeFarm?.role === "manager"}
                   canRecord={canEditRecords}
                   onRecord={(batchId, recordDate) => {
-                    setFocusedBatchId(batchId);
+                    if (workspaceRole === "attendant") selectAttendantBatch(batchId);
+                    else setFocusedBatchId(batchId);
                     openDialog("daily", { batchId, recordDate });
                   }}
                 />
