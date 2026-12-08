@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/app-icon";
 import { request, type PageMetadata } from "@/lib/client/request";
-import { formatKes, formatNumber, shortDate } from "@/lib/format";
+import { shortDate } from "@/lib/format";
 import { useConfirmation } from "@/contexts/confirmation-context";
 
 type ReportCategory =
@@ -116,61 +116,8 @@ function getCompletenessBadge(completeness: DataCompleteness) {
   );
 }
 
-const HIDDEN_REPORT_KEYS = new Set([
-  "farm_id", "batch_id", "reporting_period_start", "reporting_period_end",
-  "generated_at", "data_completeness",
-]);
-
-function reportLabel(value: string) {
-  return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function reportValue(label: string, value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") {
-    if (/(?:_kes|revenue|cash_collected|receivables|cost_per_bird|profit_per_bird)/i.test(label)) return formatKes(value);
-    if (/_percent$|margin_percent|survival_rate_percent/i.test(label)) return `${formatNumber(value, 2)}%`;
-    if (/_kg$/i.test(label)) return `${formatNumber(value, 2)} kg`;
-    return formatNumber(value, 2);
-  }
-  if (typeof value === "string") {
-    if (/^\d{4}-\d\d-\d\d(?:T.*)?$/.test(value)) return shortDate(value);
-    return value.replace(/_/g, " ");
-  }
-  return "Details";
-}
-
-function ReportDataTable({ rows }: { rows: Record<string, unknown>[] }) {
-  const columns = [...new Set(rows.flatMap((row) => Object.keys(row).filter((key) =>
-    !HIDDEN_REPORT_KEYS.has(key.toLowerCase()) && !key.toLowerCase().endsWith("_id"),
-  )))];
-  if (!rows.length || !columns.length) return <div className="report-data-empty">No records are available in this section.</div>;
-  return <div className="report-data-table-wrap"><table className="report-data-table"><thead><tr>{columns.map((key) => <th key={key}>{reportLabel(key)}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={String(row.id ?? row.batch_code ?? index)}>{columns.map((key) => <td key={key}>{reportValue(key, row[key])}</td>)}</tr>)}</tbody></table></div>;
-}
-
-function ReportDataSection({ label, value }: { label: string; value: unknown }) {
-  if (Array.isArray(value)) {
-    if (!value.length) return <section className="report-detail-section"><h3>{reportLabel(label)}</h3><div className="report-data-empty">No records match this report section for the selected period.</div></section>;
-    if (value.every((row) => row && typeof row === "object" && !Array.isArray(row))) return <section className="report-detail-section"><h3>{reportLabel(label)}</h3><ReportDataTable rows={value as Record<string, unknown>[]}/></section>;
-    return <section className="report-detail-section"><h3>{reportLabel(label)}</h3><ul className="report-data-list">{value.map((item, index) => <li key={index}>{reportValue(label, item)}</li>)}</ul></section>;
-  }
-  if (value && typeof value === "object") return <section className="report-detail-section"><h3>{reportLabel(label)}</h3><ReportDataView data={value as Record<string, unknown>} /></section>;
-  return <div className="report-metric"><span>{reportLabel(label)}</span><strong>{reportValue(label, value)}</strong></div>;
-}
-
-function ReportDataView({ data }: { data: Record<string, unknown> }) {
-  const entries = Object.entries(data).filter(([key]) => !HIDDEN_REPORT_KEYS.has(key.toLowerCase()) && !key.toLowerCase().endsWith("_id"));
-  if (!entries.length) return <div className="report-data-empty">No report details are available.</div>;
-  return <div className="report-data-view">
-    <div className="report-metric-grid">{entries.filter(([, value]) => value === null || typeof value !== "object").map(([key, value]) => <ReportDataSection key={key} label={key} value={value}/>)}</div>
-    {entries.filter(([, value]) => value !== null && typeof value === "object").map(([key, value]) => <ReportDataSection key={key} label={key} value={value}/>) }
-  </div>;
-}
-
 export function ReportsPage({ farmId }: { farmId: string }) {
   const [view, setView] = useState<"reports" | "schedules">("reports");
-  const [selectedReport, setSelectedReport] = useState<FarmReport | null>(null);
   const [openReportMenuId, setOpenReportMenuId] = useState("");
   const [reportMenuPosition, setReportMenuPosition] = useState<{ top: number; left: number } | null>(null);
   // Reports list state
@@ -212,7 +159,6 @@ export function ReportsPage({ farmId }: { farmId: string }) {
   // Refs for focus management
   const generateDialogRef = useRef<HTMLDialogElement>(null);
   const scheduleDialogRef = useRef<HTMLDialogElement>(null);
-  const reportDetailDialogRef = useRef<HTMLDialogElement>(null);
   const firstGenerateFocusRef = useRef<HTMLSelectElement>(null);
   const firstScheduleFocusRef = useRef<HTMLInputElement>(null);
 
@@ -266,13 +212,6 @@ export function ReportsPage({ farmId }: { farmId: string }) {
     if (dialog === "schedule" && !element.open) element.showModal();
     else if (dialog !== "schedule" && element.open) element.close();
   }, [dialog]);
-
-  useEffect(() => {
-    const element = reportDetailDialogRef.current;
-    if (!element) return;
-    if (selectedReport && !element.open) element.showModal();
-    else if (!selectedReport && element.open) element.close();
-  }, [selectedReport]);
 
   // Handle generate report submit
   const handleGenerateSubmit = async (event: React.FormEvent) => {
@@ -391,9 +330,6 @@ export function ReportsPage({ farmId }: { farmId: string }) {
           });
           setReports((current) => current.filter((r) => r.id !== reportId));
           setReportsPagination((current) => ({ ...current, total: Math.max(0, current.total - 1) }));
-          if (selectedReport?.id === reportId) {
-            setSelectedReport(null);
-          }
         } catch (error) {
           alert(error instanceof Error ? error.message : "Could not delete report.");
         } finally {
@@ -435,8 +371,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
           <>
             <button className="batch-menu-dismiss" type="button" aria-label="Close actions menu" onClick={() => setOpenReportMenuId("")} />
             <div className="batch-row-actions-menu" style={{ top: reportMenuPosition.top, left: reportMenuPosition.left }}>
-              <button type="button" onClick={() => { setOpenReportMenuId(""); setSelectedReport(report); }}>View report</button>
-              <button type="button" onClick={() => { setOpenReportMenuId(""); window.open(`/api/farms/${encodeURIComponent(farmId)}/reports/${encodeURIComponent(report.id)}/template`, "_blank", "noopener,noreferrer"); }}>Open formatted report</button>
+              <a href={`/api/farms/${encodeURIComponent(farmId)}/reports/${encodeURIComponent(report.id)}/template`} target="_blank" rel="noopener noreferrer">View report</a>
               <button type="button" className="menu-item-danger" disabled={isDeleting} onClick={(e) => { e.preventDefault(); setOpenReportMenuId(""); handleDeleteReport(report.id); }}>{isDeleting ? "Deleting…" : "Delete report"}</button>
             </div>
           </>,
@@ -578,7 +513,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                       <span><small>Method</small><strong>{report.generation_method}</strong></span>
                     </div>
                     <div className="mobile-list-actions">
-                      <button className="button button-secondary report-open-button" type="button" onClick={() => setSelectedReport(report)}>View report</button>
+                      <a className="button button-secondary report-open-button" href={`/api/farms/${encodeURIComponent(farmId)}/reports/${encodeURIComponent(report.id)}/template`} target="_blank" rel="noopener noreferrer">View report</a>
                       <button className="button button-secondary" type="button" onClick={() => handleDeleteReport(report.id)}>Delete</button>
                     </div>
                   </article>
@@ -699,21 +634,6 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             </>
           )}
         </>
-      )}
-
-      {selectedReport && (
-        <dialog ref={reportDetailDialogRef} className="dialog report-detail-dialog" aria-labelledby="report-detail-heading" onClose={() => setSelectedReport(null)}>
-          <div className="dialog-form">
-            <header className="dialog-header">
-              <div><p className="eyebrow">{formatCategory(selectedReport.category)}</p><h2 id="report-detail-heading">{selectedReport.title}</h2></div>
-              <button type="button" className="dialog-close" aria-label="Close report" onClick={() => setSelectedReport(null)}>×</button>
-            </header>
-            <div className="report-detail-meta"><span>{shortDate(selectedReport.reporting_period_start)} – {shortDate(selectedReport.reporting_period_end)}</span><span>Generated {shortDate(selectedReport.generated_at)}</span>{getCompletenessBadge(selectedReport.data_completeness)}</div>
-            {selectedReport.summary && <p className="report-detail-summary">{selectedReport.summary}</p>}
-            <div className="report-detail-data"><ReportDataView data={selectedReport.data ?? {}}/></div>
-            <footer className="dialog-footer">{selectedReport.file_url && <a className="button button-primary" href={selectedReport.file_url} target="_blank" rel="noreferrer">Open report file</a>}<button type="button" className="button button-secondary" onClick={() => setSelectedReport(null)}>Close</button></footer>
-          </div>
-        </dialog>
       )}
 
       {/* Generate Report Dialog */}

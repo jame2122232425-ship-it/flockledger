@@ -66,6 +66,28 @@ afterEach(() => {
 });
 
 describe("report deletion", () => {
+  it("links View report directly to the formatted report page", async () => {
+    render(
+      <ConfirmationProvider>
+        <ReportsPage farmId={farmId} />
+      </ConfirmationProvider>,
+    );
+
+    await screen.findAllByText(report.title);
+    fireEvent.click(screen.getByRole("button", { name: `Actions for ${report.title}` }));
+
+    const viewLinks = screen.getAllByRole("link", { name: "View report" });
+    expect(viewLinks).toHaveLength(2);
+    for (const link of viewLinks) {
+      expect(link.getAttribute("href")).toBe(
+        `/api/farms/${farmId}/reports/${reportId}/template`,
+      );
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+    expect(screen.queryByRole("button", { name: "Open formatted report" })).toBeNull();
+  });
+
   it("confirms deletion and calls the same-origin farm reports endpoint", async () => {
     render(
       <ConfirmationProvider>
