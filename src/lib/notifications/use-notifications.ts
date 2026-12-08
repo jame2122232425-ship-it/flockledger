@@ -3,12 +3,30 @@
 import { useCallback, useEffect, useState } from "react";
 import { request } from "@/lib/client/request";
 
+export type FarmNotificationDetails = {
+  kind?: string;
+  stage?: string;
+  batchId?: string;
+  batchCode?: string;
+  batchType?: string;
+  house?: string | null;
+  recordDate?: string;
+  recordedBy?: string;
+  recordedByUserId?: string;
+  submittedAt?: string;
+  dueAt?: string;
+  graceEndsAt?: string;
+  gracePeriodMinutes?: number;
+  timezone?: string;
+};
+
 export type FarmNotification = {
   id: string;
   notification_type: "batch" | "daily" | "health" | "finance" | "inventory" | "assignment";
   title: string;
   message: string;
   href: string;
+  details: FarmNotificationDetails | null;
   created_at: string;
   read_at: string | null;
 };

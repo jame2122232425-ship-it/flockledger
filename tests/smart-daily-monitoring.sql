@@ -141,8 +141,18 @@ where id = '32000000-0000-4000-8000-000000000004';
 select pg_temp.assert_true(
   not has_function_privilege('anon', 'public.run_daily_record_monitoring(integer)', 'EXECUTE')
   and not has_function_privilege('authenticated', 'public.run_daily_record_monitoring(integer)', 'EXECUTE')
-  and has_function_privilege('service_role', 'public.run_daily_record_monitoring(integer)', 'EXECUTE'),
+  and has_function_privilege('service_role', 'public.run_daily_record_monitoring(integer)', 'EXECUTE')
+  and not has_function_privilege('anon', 'public.run_daily_record_deadline_notifications(integer)', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'public.run_daily_record_deadline_notifications(integer)', 'EXECUTE')
+  and has_function_privilege('service_role', 'public.run_daily_record_deadline_notifications(integer)', 'EXECUTE'),
   'scheduled runner execution is service-role only'
+);
+select pg_temp.assert_true(
+  not has_function_privilege('authenticated', 'private.run_daily_record_notification_jobs()', 'EXECUTE')
+  and (select count(*) = 1 from cron.job
+       where jobname = 'daily-record-notification-monitoring'
+         and schedule = '* * * * *' and active),
+  'private database cron job is active with a one-minute schedule'
 );
 
 set local role authenticated;
@@ -232,7 +242,9 @@ where id = '31000000-0000-4000-8000-000000000002';
 select set_config('request.jwt.claim.role', 'service_role', true);
 set local role service_role;
 select public.run_daily_record_monitoring(200);
+select public.run_daily_record_deadline_notifications(200);
 select public.run_daily_record_monitoring(200);
+select public.run_daily_record_deadline_notifications(200);
 reset role;
 
 select pg_temp.assert_true(
@@ -283,6 +295,50 @@ select pg_temp.assert_true(
        and reminder.recipient_id = '30000000-0000-4000-8000-000000000003'
    ),
   'only the currently assigned attendant receives a reminder after reassignment'
+);
+select pg_temp.assert_true(
+  (select count(*) = 2 from public.daily_record_monitoring_reminders
+   where expectation_id = (select id from public.daily_record_monitoring_expectations
+     where farm_id = '31000000-0000-4000-8000-000000000001'
+       and batch_id = '32000000-0000-4000-8000-000000000001'
+       and record_date = timezone('America/Los_Angeles', now())::date)
+     and reminder_stage = 'deadline_notice'),
+  'deadline notice is sent to every currently assigned attendant'
+);
+select pg_temp.assert_true(
+  (select count(*) = 1 from public.daily_record_monitoring_reminders
+   where expectation_id = (select id from public.daily_record_monitoring_expectations
+     where farm_id = '31000000-0000-4000-8000-000000000001'
+       and batch_id = '32000000-0000-4000-8000-000000000002'
+       and record_date = timezone('America/Los_Angeles', now())::date)
+     and reminder_stage = 'deadline_notice'
+     and recipient_id = '30000000-0000-4000-8000-000000000002'),
+  'unassigned batch deadline notice falls back to its manager'
+);
+
+update public.farm_daily_monitoring_settings
+set grace_period_minutes = 30
+where farm_id = '31000000-0000-4000-8000-000000000001'
+  and effective_from = timezone('America/Los_Angeles', now())::date;
+update public.daily_record_monitoring_expectations
+set due_at = now() - interval '27 minutes',
+    first_reminder_at = now() + interval '3 minutes'
+where farm_id = '31000000-0000-4000-8000-000000000001'
+  and batch_id = '32000000-0000-4000-8000-000000000006'
+  and record_date = timezone('America/Los_Angeles', now())::date;
+select set_config('request.jwt.claim.role', 'service_role', true);
+set local role service_role;
+select public.run_daily_record_deadline_notifications(200);
+reset role;
+select pg_temp.assert_true(
+  (select count(*) = 1 from public.daily_record_monitoring_reminders
+   where expectation_id = (select id from public.daily_record_monitoring_expectations
+     where farm_id = '31000000-0000-4000-8000-000000000001'
+       and batch_id = '32000000-0000-4000-8000-000000000006'
+       and record_date = timezone('America/Los_Angeles', now())::date)
+     and reminder_stage = 'grace_warning'
+     and recipient_id = '30000000-0000-4000-8000-000000000006'),
+  'five-minute grace warning reaches the currently assigned attendant'
 );
 
 do $$
@@ -402,6 +458,19 @@ select pg_temp.assert_true(
      and expectation.record_date = timezone('America/Los_Angeles', now())::date
      and reminder.reminder_stage = 'first_reminder'),
   'late submission preserves reminder history'
+);
+select pg_temp.assert_true(
+  (select count(*) = 2
+   from public.farm_notifications notification
+   join public.farm_memberships member
+     on member.farm_id = notification.farm_id
+    and member.user_id = notification.recipient_id
+   where notification.farm_id = '31000000-0000-4000-8000-000000000001'
+     and notification.event_key like 'daily-late:%'
+     and member.role in ('owner', 'manager')
+     and notification.details->>'batchCode' = 'MON-A-SUBMITTED'
+     and notification.details->>'recordedByUserId' = '30000000-0000-4000-8000-000000000003'),
+  'late daily record notifies farm owner and manager with recorder and batch details'
 );
 select pg_temp.assert_true(
   (select count(*) = 2 from public.daily_record_monitoring_reminders reminder

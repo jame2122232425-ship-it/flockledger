@@ -1367,11 +1367,8 @@ export default function FlockLedgerApp({
 
   const selectedTabTitle = tab === "assignments" ? "Batch assignments" : workspaceNavItems.find((item) => item.id === tab)?.label ?? "Overview";
 
-  function openNotification(notification: FarmNotification) {
-    if (!notification.read_at) void notifications.markRead(notification.id);
-    const targetTab = new URL(notification.href, window.location.origin).searchParams.get("tab");
-    const allowedTabs: AppTab[] = ["overview", "batches", "daily", "performance", "health", "inventory", "revenue", "cashbook", "audit", "notifications"];
-    navigateToTab(targetTab && allowedTabs.includes(targetTab as AppTab) ? targetTab as AppTab : "notifications");
+  async function openNotification(notification: FarmNotification) {
+    if (!notification.read_at) await notifications.markRead(notification.id);
   }
 
   return (

@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
 
     const [notificationsResult, unreadResult] = await Promise.all([
       supabase.from("farm_notifications")
-        .select("id, notification_type, title, message, href, created_at, read_at")
+        .select("id, notification_type, title, message, href, details, created_at, read_at")
         .eq("farm_id", farmId.data)
         .eq("recipient_id", user.id)
         .order("created_at", { ascending: false })
@@ -38,8 +38,8 @@ export async function GET(request: NextRequest) {
     if (notificationsResult.error || unreadResult.error) {
       const queryError = notificationsResult.error ?? unreadResult.error;
       console.error("Failed to load notifications:", queryError?.code);
-      if (queryError?.code === "PGRST205" || queryError?.code === "42P01") {
-        return apiError("Notifications are not enabled on this database yet. Apply the notifications migration, then retry.", 503);
+      if (["PGRST204", "PGRST205", "42P01"].includes(queryError?.code ?? "")) {
+        return apiError("Notifications are not available on this database yet. Apply the latest notifications migration, then retry.", 503);
       }
       return apiError("Could not load notifications.", 500);
     }

@@ -197,7 +197,7 @@ export function DailyMonitoringPanel({
             <details className="daily-monitoring-settings" open={false}>
               <summary>Reminder schedule</summary>
               <p className="daily-monitoring-settings-copy">
-                Overdue reminders go to assigned attendants at the deadline plus grace period. Managers are escalated the following day. Changes apply the next farm-local day.
+                Assigned attendants are notified when the deadline passes and again 5 minutes before the grace period ends. Managers are escalated the following day if the record is still missing. Changes apply the next farm-local day.
               </p>
               <form className="daily-monitoring-settings-form" onSubmit={saveSettings}>
                 <label>Submission deadline <input type="time" value={deadlineLocal} onChange={(event) => setDeadlineLocal(event.target.value)} required /></label>
