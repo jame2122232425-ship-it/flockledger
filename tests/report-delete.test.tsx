@@ -66,10 +66,26 @@ afterEach(() => {
 });
 
 describe("report deletion", () => {
+  it("hides report management actions from report viewers", async () => {
+    render(
+      <ConfirmationProvider>
+        <ReportsPage farmId={farmId} canManageReports={false} />
+      </ConfirmationProvider>,
+    );
+
+    await screen.findAllByText(report.title);
+    expect(screen.queryByRole("button", { name: "Generate Report" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Schedule Report" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: `Actions for ${report.title}` }));
+    expect(screen.getAllByRole("link", { name: "View report" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Delete report" })).toBeNull();
+  });
+
   it("links View report directly to the formatted report page", async () => {
     render(
       <ConfirmationProvider>
-        <ReportsPage farmId={farmId} />
+        <ReportsPage farmId={farmId} canManageReports />
       </ConfirmationProvider>,
     );
 
@@ -91,7 +107,7 @@ describe("report deletion", () => {
   it("confirms deletion and calls the same-origin farm reports endpoint", async () => {
     render(
       <ConfirmationProvider>
-        <ReportsPage farmId={farmId} />
+        <ReportsPage farmId={farmId} canManageReports />
       </ConfirmationProvider>,
     );
 

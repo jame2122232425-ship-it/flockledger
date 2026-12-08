@@ -60,7 +60,7 @@ export async function GET(
 
     // Verify user has farm permission
     const { data: permissions, error: permError } = await supabase
-      .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "dashboard.view" });
+      .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "reports.view" });
     if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
     const queryParams = reportParamsSchema.safeParse({
@@ -209,7 +209,7 @@ async function createExecutiveReport(
 
   // Verify user has farm permission
   const { data: permissions, error: permError } = await supabase
-    .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "dashboard.view" });
+    .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "reports.manage" });
   if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
   // Parse date range
@@ -271,7 +271,7 @@ async function generateManualReport(
 
   // Verify user has farm permission
   const { data: permissions, error: permError } = await supabase
-    .rpc("has_farm_permission", { target_farm_id: data.farmId, required_permission: "dashboard.view" });
+    .rpc("has_farm_permission", { target_farm_id: data.farmId, required_permission: "reports.manage" });
   if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
   const periodStart = new Date(data.periodStart);

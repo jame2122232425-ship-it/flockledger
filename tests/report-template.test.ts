@@ -11,14 +11,15 @@ describe("formatted farm report", () => {
       "utf8",
     );
     const printHandler = template.match(
-      /document\.getElementById\('printReport'\)\.addEventListener\('click', \(\) => window\.print\(\)\);/,
+      /printButton\.addEventListener\('click', \(\) => window\.print\(\)\);/,
     )?.[0];
     if (!printHandler) throw new Error("Print/export button handler is missing.");
 
     const print = vi.fn();
     document.body.innerHTML = '<button type="button" id="printReport">Print / Export PDF</button>';
     window.print = print;
-    new Function(printHandler)();
+    const printButton = document.getElementById("printReport");
+    new Function("printButton", printHandler)(printButton);
     document.getElementById("printReport")?.click();
     expect(print).toHaveBeenCalledOnce();
   });

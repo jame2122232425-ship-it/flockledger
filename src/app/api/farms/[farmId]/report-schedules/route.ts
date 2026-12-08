@@ -54,9 +54,9 @@ export async function GET(
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return apiError("Authentication required.", 401);
 
-    // Verify user has manage permission
+    // Verify user can view reports
     const { data: permissions, error: permError } = await supabase
-      .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "dashboard.view" });
+      .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "reports.view" });
     if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
     const parsed = parsePagination(url.searchParams);
@@ -119,9 +119,9 @@ export async function POST(
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return apiError("Authentication required.", 401);
 
-    // Verify manage permission
+    // Verify report management permission
     const { data: permissions, error: permError } = await supabase
-      .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "staff.manage" });
+      .rpc("has_farm_permission", { target_farm_id: farmIdParam, required_permission: "reports.manage" });
     if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
     // Calculate next run time based on frequency

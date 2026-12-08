@@ -50,9 +50,18 @@ export async function GET(
 
     const { data: allowed, error: permissionError } = await supabase.rpc("has_farm_permission", {
       target_farm_id: farmId,
-      required_permission: "dashboard.view",
+      required_permission: "reports.view",
     });
     if (permissionError || !allowed) return apiError("Access denied - insufficient permissions.", 403);
+
+    const { data: canExport, error: exportPermissionError } = await supabase.rpc("has_farm_permission", {
+      target_farm_id: farmId,
+      required_permission: "reports.export",
+    });
+    if (exportPermissionError) {
+      console.error("Could not verify report export permission:", exportPermissionError.code);
+      return apiError("Could not verify report permissions.", 500);
+    }
 
     const { data: report, error: reportError } = await supabase.from("farm_reports")
       .select("id, farm_id, title, category, reporting_period_start, reporting_period_end, data, data_completeness, generated_at, generated_by, generation_method, report_version")
@@ -97,6 +106,7 @@ export async function GET(
     };
     const html = template
       .replace("window.FLOCKLEDGER_REPORT_DATA = null;", `window.FLOCKLEDGER_REPORT_DATA = ${serializeForInlineScript(templateData)};`)
+      .replace("window.FLOCKLEDGER_REPORT_CAN_EXPORT = false;", `window.FLOCKLEDGER_REPORT_CAN_EXPORT = ${canExport === true};`)
       .replace("<title>FlockLedger Farm Report Template</title>", `<title>${escapeHtml(reportRow.title)}</title>`)
       .replaceAll("__CSP_NONCE__", nonce);
 

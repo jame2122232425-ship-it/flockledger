@@ -17,9 +17,9 @@ export async function DELETE(
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return apiError("Authentication required.", 401);
 
-    // Verify user has farm permission (dashboard.view or staff.manage)
+    // Deleting reports requires report management permission.
     const { data: permissions, error: permError } = await supabase
-      .rpc("has_farm_permission", { target_farm_id: farmId, required_permission: "dashboard.view" });
+      .rpc("has_farm_permission", { target_farm_id: farmId, required_permission: "reports.manage" });
     if (permError || !permissions) return apiError("Access denied - insufficient permissions.", 403);
 
     // Delete the report record ensuring it belongs to the specified farm

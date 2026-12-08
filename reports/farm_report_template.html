@@ -574,7 +574,7 @@
   </footer>
 </div>
 
-<script nonce="__CSP_NONCE__">window.FLOCKLEDGER_REPORT_DATA = null;</script>
+<script nonce="__CSP_NONCE__">window.FLOCKLEDGER_REPORT_DATA = null; window.FLOCKLEDGER_REPORT_CAN_EXPORT = false;</script>
 <script nonce="__CSP_NONCE__">
 (function() {
   'use strict';
@@ -924,7 +924,12 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     window.renderReport(window.FLOCKLEDGER_REPORT_DATA || demoData);
-    document.getElementById('printReport').addEventListener('click', () => window.print());
+    const printButton = document.getElementById('printReport');
+    if (window.FLOCKLEDGER_REPORT_CAN_EXPORT) {
+      printButton.addEventListener('click', () => window.print());
+    } else {
+      printButton.hidden = true;
+    }
   });
 })();
 </script>

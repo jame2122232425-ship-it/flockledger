@@ -492,7 +492,8 @@ export default function FlockLedgerApp({
   const farmPermissions = farmPermissionState?.farmId === farmId ? farmPermissionState.permissions : [];
   const hasPermission = (permission: string) => isFarmOwner || farmPermissions.includes(permission);
   const canViewAudit = isFarmOwner || farmPermissions.some((permission) => permission.startsWith("audit.view."));
-  const canViewReports = hasPermission("dashboard.view");
+  const canViewReports = hasPermission("reports.view");
+  const canManageReports = hasPermission("reports.manage");
   const canViewTeam = hasPermission("staff.view");
   const canInviteStaff = farmIsActive && hasPermission("staff.invite");
   const canAssignRoles = farmIsActive && hasPermission("staff.assign_roles");
@@ -1597,7 +1598,7 @@ export default function FlockLedgerApp({
               : <section className="welcome-card"><h1>Audit access is restricted</h1><p>Your farm role does not include audit history access.</p></section>
           ) : tab === "reports" ? (
             canViewReports
-              ? <ReportsPage key={activeFarm.id} farmId={activeFarm.id} />
+              ? <ReportsPage key={activeFarm.id} farmId={activeFarm.id} canManageReports={canManageReports} />
               : <section className="welcome-card"><h1>Reports access is restricted</h1><p>Your farm role does not include access to farm reports.</p></section>
           ) : null}
         </div>
@@ -1871,39 +1872,39 @@ export default function FlockLedgerApp({
                 <div className="daily-form-scroll">
                   <div className="daily-form-layout">
                   <section className="daily-form-section flock-section">
-                    <div className="form-section-heading"><span>01</span><div><h3>Flock and date</h3><p>One daily log per batch, per date.</p></div></div>
+                    <div className="form-section-heading"><div><h3>Flock and date</h3><p>One daily log per batch, per date.</p></div></div>
                     <div className="form-grid">
                       <label>Active batch<select name="batchId" required value={dailyBatchId} onChange={(event) => { setDialogError(""); setDailyBatchId(event.target.value); }}><option value="" disabled>Select a running batch</option>{runningBatches.map((batch) => <option key={batch.id} value={batch.id}>{batch.batch_code} · {batch.batch_type}{batch.house ? ` · ${batch.house}` : ""}</option>)}</select></label>
                       <label>Date<input name="recordDate" type="date" required value={dailyRecordDate} onChange={(event) => { setDialogError(""); setDailyRecordDate(event.target.value); }} /></label>
                     </div>
                   </section>
                   <section className="daily-form-section flock-count-section">
-                    <div className="form-section-heading"><span>02</span><div><h3>Flock count</h3><p>Losses recorded for this day.</p></div></div>
+                    <div className="form-section-heading"><div><h3>Flock count</h3><p>Losses recorded for this day.</p></div></div>
                     <div className="form-grid">
                       <label>Deaths<input name="dead" type="number" min="0" step="1" defaultValue={existingDailyRecord?.dead ?? 0} /></label>
                       <label>Culled<input name="culled" type="number" min="0" step="1" defaultValue={existingDailyRecord?.culled ?? 0} /></label>
                     </div>
                   </section>
                   <section className="daily-form-section feed-section">
-                    <div className="form-section-heading"><span>03</span><div><h3>Feed and water</h3><p>Feed consumed = given − left over.</p></div></div>
+                    <div className="form-section-heading"><div><h3>Feed and water</h3><p>Feed consumed = given − left over.</p></div></div>
                     <div className="form-grid form-grid-three">
-                      <label><span className="daily-form-label">Feed given <span className="field-note">kg</span></span><input name="feedGivenKg" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.feed_given_kg ?? 0} /></label>
-                      <label><span className="daily-form-label">Feed left over <span className="field-note">kg</span></span><input name="feedLeftKg" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.feed_left_kg ?? 0} /></label>
-                      <label><span className="daily-form-label">Water <span className="field-note">litres</span></span><input name="waterLiters" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.water_liters ?? 0} /></label>
+                      <label><span className="unit-suffix">kg</span><input name="feedGivenKg" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.feed_given_kg ?? 0} /></label>
+                      <label><span className="unit-suffix">kg</span><input name="feedLeftKg" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.feed_left_kg ?? 0} /></label>
+                      <label><span className="unit-suffix">L</span><input name="waterLiters" type="number" min="0" step="0.001" defaultValue={existingDailyRecord?.water_liters ?? 0} /></label>
                     </div>
                   </section>
                   <section className="daily-form-section">
-                    <div className="form-section-heading"><span>04</span><div><h3>House conditions</h3><p>Temperature and litter.</p></div></div>
+                    <div className="form-section-heading"><div><h3>House conditions</h3><p>Temperature and litter.</p></div></div>
                     <div className="form-grid">
-                      <label><span className="daily-form-label">Min. temperature <span className="field-note">°C</span></span><input name="tempMinC" type="number" min="-20" max="80" step="0.1" defaultValue={existingDailyRecord?.temp_min_c ?? ""} /></label>
-                      <label><span className="daily-form-label">Max. temperature <span className="field-note">°C</span></span><input name="tempMaxC" type="number" min="-20" max="80" step="0.1" defaultValue={existingDailyRecord?.temp_max_c ?? ""} /></label>
+                      <label><span className="unit-suffix">°C</span><input name="tempMinC" type="number" min="-20" max="80" step="0.1" defaultValue={existingDailyRecord?.temp_min_c ?? ""} /></label>
+                      <label><span className="unit-suffix">°C</span><input name="tempMaxC" type="number" min="-20" max="80" step="0.1" defaultValue={existingDailyRecord?.temp_max_c ?? ""} /></label>
                       <label className="field-span">Litter condition<input name="litter" maxLength={128} placeholder="e.g. Dry, slightly damp" defaultValue={existingDailyRecord?.litter ?? ""} /></label>
                     </div>
                   </section>
                   <section className="daily-form-section notes-section">
-                    <div className="form-section-heading"><span>05</span><div><h3>Notes</h3><p>Optional observations.</p></div></div>
+                    <div className="form-section-heading"><div><h3>Notes</h3><p>Optional observations.</p></div></div>
                     <div className="form-grid">
-                      <label><span className="daily-form-label">Recorded by <span className="field-note">initials</span></span><input name="initials" maxLength={16} placeholder="Optional" defaultValue={existingDailyRecord?.initials ?? ""} /></label>
+                      <label><span className="unit-suffix">Initials</span><input name="initials" maxLength={16} placeholder="Optional" defaultValue={existingDailyRecord?.initials ?? ""} /></label>
                       <label className="field-span">Observations<textarea name="remarks" rows={3} maxLength={2000} placeholder="Anything to note about today?" defaultValue={existingDailyRecord?.remarks ?? ""}></textarea></label>
                     </div>
                   </section>

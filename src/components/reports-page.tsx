@@ -116,7 +116,7 @@ function getCompletenessBadge(completeness: DataCompleteness) {
   );
 }
 
-export function ReportsPage({ farmId }: { farmId: string }) {
+export function ReportsPage({ farmId, canManageReports }: { farmId: string; canManageReports: boolean }) {
   const [view, setView] = useState<"reports" | "schedules">("reports");
   const [openReportMenuId, setOpenReportMenuId] = useState("");
   const [reportMenuPosition, setReportMenuPosition] = useState<{ top: number; left: number } | null>(null);
@@ -372,7 +372,9 @@ export function ReportsPage({ farmId }: { farmId: string }) {
             <button className="batch-menu-dismiss" type="button" aria-label="Close actions menu" onClick={() => setOpenReportMenuId("")} />
             <div className="batch-row-actions-menu" style={{ top: reportMenuPosition.top, left: reportMenuPosition.left }}>
               <a href={`/api/farms/${encodeURIComponent(farmId)}/reports/${encodeURIComponent(report.id)}/template`} target="_blank" rel="noopener noreferrer">View report</a>
-              <button type="button" className="menu-item-danger" disabled={isDeleting} onClick={(e) => { e.preventDefault(); setOpenReportMenuId(""); handleDeleteReport(report.id); }}>{isDeleting ? "Deleting…" : "Delete report"}</button>
+              {canManageReports && (
+                <button type="button" className="menu-item-danger" disabled={isDeleting} onClick={(e) => { e.preventDefault(); setOpenReportMenuId(""); handleDeleteReport(report.id); }}>{isDeleting ? "Deleting…" : "Delete report"}</button>
+              )}
             </div>
           </>,
           document.body,
@@ -390,14 +392,18 @@ export function ReportsPage({ farmId }: { farmId: string }) {
           <p className="reports-page-description">Create, review, and schedule clear snapshots of your farm’s performance.</p>
         </div>
         <div className="page-header-actions">
-          <button className="button button-secondary" type="button" onClick={openGenerateDialog}>
-            <span className="button-icon"><Icon name="report" /></span>
-            Generate Report
-          </button>
-          <button className="button button-secondary" type="button" onClick={openScheduleDialog}>
-            <span className="button-icon"><Icon name="batch" /></span>
-            Schedule Report
-          </button>
+          {canManageReports && (
+            <>
+              <button className="button button-secondary" type="button" onClick={openGenerateDialog}>
+                <span className="button-icon"><Icon name="report" /></span>
+                Generate Report
+              </button>
+              <button className="button button-secondary" type="button" onClick={openScheduleDialog}>
+                <span className="button-icon"><Icon name="batch" /></span>
+                Schedule Report
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -514,7 +520,7 @@ export function ReportsPage({ farmId }: { farmId: string }) {
                     </div>
                     <div className="mobile-list-actions">
                       <a className="button button-secondary report-open-button" href={`/api/farms/${encodeURIComponent(farmId)}/reports/${encodeURIComponent(report.id)}/template`} target="_blank" rel="noopener noreferrer">View report</a>
-                      <button className="button button-secondary" type="button" onClick={() => handleDeleteReport(report.id)}>Delete</button>
+                      {canManageReports && <button className="button button-secondary" type="button" onClick={() => handleDeleteReport(report.id)}>Delete</button>}
                     </div>
                   </article>
                   );
